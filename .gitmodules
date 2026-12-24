@@ -1,0 +1,3 @@
+[submodule "UVE/ml-depth-pro-2"]
+	path = UVE/ml-depth-pro-2
+	url = https://github.com/apple-aiml-research/ml-depth-pro-2.git

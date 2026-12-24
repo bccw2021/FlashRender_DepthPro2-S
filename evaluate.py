@@ -1,21 +1,9 @@
 import torch
-from featup.util import norm
 import numpy as np
 import os
 from einops import rearrange
-from vipe.vipe.utils.io import read_depth_artifacts, read_rgb_artifacts, read_instance_artifacts
+from vipe.utils.io import read_depth_artifacts, read_rgb_artifacts, read_instance_artifacts
 import cv2
-# Load Pytorch3D
-from pytorch3d.structures import Pointclouds
-from pytorch3d.utils import cameras_from_opencv_projection
-from pytorch3d.renderer import (
-    PointsRasterizationSettings,
-    PointsRenderer,
-    PointsRasterizer,
-    AlphaCompositor,
-)
-
-from met3r import MEt3R
 import shutil
 import subprocess
 import argparse
@@ -32,6 +20,7 @@ def load_featup():
 
 def load_met3r():
     """Load the MEt3R metric (reusable across videos)."""
+    from met3r import MEt3R
     return MEt3R(
         img_size=None, # Default to 256, set to `None` to use the input resolution on the fly!
         use_norm=True, # Default to True
@@ -116,6 +105,16 @@ def get_vipe_info(vipe_dir, name):
 ##############################################################################################################
 @torch.no_grad()
 def calcuate_dyn_met3r(dir_name, video_name, size=224, upsampler=None):
+    from featup.util import norm
+    from pytorch3d.structures import Pointclouds
+    from pytorch3d.utils import cameras_from_opencv_projection
+    from pytorch3d.renderer import (
+        PointsRasterizationSettings,
+        PointsRenderer,
+        PointsRasterizer,
+        AlphaCompositor,
+    )
+
     resized_pred_name = 'resized_' + video_name
     resize_video(os.path.join(dir_name, f'{video_name}.mp4'), os.path.join(dir_name, f'{resized_pred_name}.mp4'), size=(size, size))
     subprocess.run(f'vipe infer \'{os.path.join(dir_name, f"{resized_pred_name}.mp4")}\' --output \'{os.path.join(dir_name, resized_pred_name)}\'', shell=True, check=True)
@@ -280,7 +279,8 @@ def translation_error(pred_extrinsic: torch.Tensor, gt_extrinsic: torch.Tensor):
     return errs.sum()  # mean error, per-frame errors
 
 def calculate_pose_error(dir_name, video_name, cfg):
-    subprocess.run(f'vipe infer \'{os.path.join(dir_name, f"{video_name}.mp4") }\' --output \'{os.path.join(dir_name, video_name)}\' --pipeline only_pose', shell=True, check=True)
+    subprocess.run(["vipe", "infer", Path(dir_name) / f"{video_name}.mp4",
+                    "--output", Path(dir_name) / video_name, "--pipeline", "only_pose"], check=True)
     pred_c2ws = np.load(os.path.join(dir_name, video_name, "pose", f"{video_name}.npz"))['data']
     pred_c2ws = torch.as_tensor(pred_c2ws, dtype=torch.float32)
 
@@ -294,18 +294,19 @@ def calculate_pose_error(dir_name, video_name, cfg):
     return round(RotErr, 2), round(TransErr, 2)  # in degrees
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Train ReCamMaster")
+    parser = argparse.ArgumentParser(description="Evaluate a FlashRender video")
     parser.add_argument(
         "--data_path",
         type=str,
         default='results/bear_camera_1_speed_1.mp4',
     )
+    parser.add_argument("--pose-only", action="store_true", help="Compute only RotErr and TransErr using ViPE")
     args = parser.parse_args()
     return args
 
 ##############################################################################################################
 
-def evaluate_one(data_path, upsampler=None, met3r=None):
+def evaluate_one(data_path, upsampler=None, met3r=None, pose_only=False):
     """Evaluate a single generated video and write its .txt metrics file.
 
     Pass pre-loaded `upsampler` (FeatUp) and `met3r` (MEt3R) to avoid reloading
@@ -322,6 +323,13 @@ def evaluate_one(data_path, upsampler=None, met3r=None):
     })
 
     assert cfg.eval.cam_type > 0
+    if pose_only:
+        rot, trans = calculate_pose_error(dir_name, video_name, cfg)
+        report = f"TransErr: {trans}\nRotErr: {rot}\n"
+        (dir_name / f"{video_name}.pose.txt").write_text(report, encoding="utf-8")
+        print(report, end="")
+        return
+
     output_path = Path(dir_name) / f'{video_name}.txt'
 
     try:
@@ -360,5 +368,5 @@ def evaluate_one(data_path, upsampler=None, met3r=None):
 
 if __name__ == "__main__":
     args = parse_args()
-    evaluate_one(args.data_path)
+    evaluate_one(args.data_path, pose_only=args.pose_only)
     

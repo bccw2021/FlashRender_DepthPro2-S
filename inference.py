@@ -19,7 +19,21 @@ import imageio.v3 as iio
 from pathlib import Path
 import re
 
-def load_video_with_captions(cfg, save_dir):
+def release_weight_cache(cfg):
+    # On GB10 the CUDA allocator shares RAM with the Linux file cache.
+    if os.getenv("FLASHRENDER_RELEASE_CACHE") != "1" or not hasattr(os, "posix_fadvise"):
+        return
+    paths = [Path(cfg.eval.ckpt_path)]
+    for folder in (Path(cfg.blip_path), Path("models") / cfg.model_path):
+        paths.extend(folder.glob("*.safetensors"))
+        paths.extend(folder.glob("*.pth"))
+    for path in paths:
+        if path.is_file():
+            with path.open("rb") as handle:
+                os.posix_fadvise(handle.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+
+
+def prepare_video(cfg, save_dir):
     frame_process = v2.Compose([
         v2.CenterCrop(size=(cfg.eval.height, cfg.eval.width)),
         v2.Resize(size=(cfg.eval.height, cfg.eval.width), antialias=True),
@@ -27,9 +41,6 @@ def load_video_with_captions(cfg, save_dir):
         v2.Normalize(mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5]),
     ])
     
-    caption_processor = AutoProcessor.from_pretrained(cfg.blip_path)
-    captioner = Blip2ForConditionalGeneration.from_pretrained(cfg.blip_path, torch_dtype=torch.float16).to("cuda")
-
     if cfg.eval.video_path.endswith('.mp4'):
         reader = imageio.get_reader(cfg.eval.video_path)
         num_frames = reader.count_frames()
@@ -100,9 +111,28 @@ def load_video_with_captions(cfg, save_dir):
             os.path.join(video_dir, 'input.mp4'),
             fps=fps,
         )
-        subprocess.run(f'vipe infer {os.path.join(video_dir, "input.mp4")} --output {os.path.join(video_dir, "input")} --pipeline only_pose', shell=True, check=True)
+        run_vipe = True
+    else:
+        run_vipe = not all(
+            (video_dir / "input" / key / "input.npz").is_file()
+            for key in ("intrinsics", "pose")
+        )
+    if run_vipe:
+        subprocess.run([
+            "vipe", "infer", video_dir / "input.mp4",
+            "--output", video_dir / "input", "--pipeline", "only_pose",
+        ], check=True)
 
-    # extract text caption
+    return frames, eval_frames, fps
+
+
+def load_video_with_captions(cfg, save_dir):
+    frames, eval_frames, fps = prepare_video(cfg, save_dir)
+    video_dir = Path(save_dir)
+    # Load BLIP only after ViPE has released its GPU memory.
+    caption_processor = AutoProcessor.from_pretrained(cfg.blip_path)
+    captioner = Blip2ForConditionalGeneration.from_pretrained(cfg.blip_path, torch_dtype=torch.float16).to("cuda")
+
     video = rearrange(frames, "T C H W -> C T H W")
     image_array = ((video[:, video.shape[1]//2] + 1) * 127.5).cpu().numpy().astype(np.uint8)
     image_array = np.transpose(image_array, (1, 2, 0))
@@ -140,14 +170,7 @@ def load_video_with_captions(cfg, save_dir):
 
     return data, eval_frames, fps
 
-@hydra.main(config_path="configs", config_name="base.yaml", version_base="1.1")
-def main(cfg: DictConfig):
-    video_name = os.path.splitext(os.path.basename(os.path.normpath(cfg.eval.video_path)))[0]
-    save_path = f"{cfg.eval.output_dir}/{video_name}"
-    os.makedirs(save_path, exist_ok=True)
-
-    data, num_frames, fps = load_video_with_captions(cfg, save_path)
-
+def load_pipeline(cfg):
     pipe = WanVideoPipeline.from_pretrained(
         torch_dtype=torch.bfloat16,
         device="cuda",
@@ -163,7 +186,7 @@ def main(cfg: DictConfig):
 
     setattr(pipe, 'dit', adjust_to_FlashRender(getattr(pipe, 'dit'), cfg, training=False))
 
-    state_dict = load_state_dict(cfg.eval.ckpt_path, torch_dtype=pipe.torch_dtype, device=pipe.device)
+    state_dict = load_state_dict(cfg.eval.ckpt_path, torch_dtype=pipe.torch_dtype, device="cpu")
 
     remove_keys = [k for k in state_dict.keys() if k.startswith('alignment_loss.')] # this layer is used only for training
     for k in remove_keys:
@@ -172,9 +195,25 @@ def main(cfg: DictConfig):
     _, unexpected_keys = pipe.dit.load_state_dict(state_dict, strict=False)
 
     assert len(unexpected_keys) == 0
+    del state_dict
+    release_weight_cache(cfg)
 
     pipe.enable_vram_management()
+    return pipe
 
+
+@hydra.main(config_path="configs", config_name="base.yaml", version_base="1.1")
+def main(cfg: DictConfig):
+    video_name = os.path.splitext(os.path.basename(os.path.normpath(cfg.eval.video_path)))[0]
+    save_path = f"{cfg.eval.output_dir}/{video_name}"
+    os.makedirs(save_path, exist_ok=True)
+
+    release_weight_cache(cfg)
+    data, num_frames, fps = load_video_with_captions(cfg, save_path)
+    torch.cuda.empty_cache()
+    release_weight_cache(cfg)
+
+    pipe = load_pipeline(cfg)
     video = pipe(
         prompt=data['text'],
         cond_video=data['cond_video'],

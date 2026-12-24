@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reality View 研究复现方案 · DepthPro2-S × FlashRender</title>
+<style>
+:root{--ink:#152d38;--dim:#465e6b;--teal:#00695d;--warm:#993d17;--line:#d6e2e4;--bg:#f3f7f7}
+*{box-sizing:border-box}body{max-width:1130px;padding:38px 26px 75px;margin:auto;font:16px/1.85 system-ui,'Noto Sans CJK SC',sans-serif;color:var(--ink);overflow-wrap:anywhere}
+h1,h2,h3{line-height:1.33}h1{font-size:clamp(30px,4vw,46px);letter-spacing:-.035em;margin:16px 0}h2{font-size:25px;margin:48px 0 14px;border-top:1px solid var(--line);padding-top:25px}h3{margin:25px 0 8px;font-size:19px}h2 span,.kicker{color:var(--teal);font:600 14px/1.5 monospace;letter-spacing:.06em;margin-right:12px}p{margin:7px 0 14px}.intro{font-size:18px;max-width:940px}a{color:var(--teal);text-underline-offset:4px}a:hover{color:var(--warm)}
+nav,.toolbar,.metrics{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap}nav{font-size:14px;margin:24px 0 0}.metrics{margin:22px 0 14px;gap:20px 3%;padding:18px 0;border-block:1px solid var(--line)}.metrics div{flex:1;min-width:185px}.metrics b{font-size:27px;display:block;font-variant-numeric:tabular-nums;line-height:1.3}.small,small,figcaption,.metrics div{color:var(--dim);font-size:14px;line-height:1.7}.metrics b{color:var(--ink)}
+aside{padding:15px 20px;background:#edf7f4;border-left:4px solid var(--teal);margin:18px 0}.warn{background:#fff4ea;border-color:#bc5b26}strong{color:var(--teal)}
+.toolbar{font-size:14px;gap:9px 16px;margin:20px 0 12px}select,button{font:inherit;cursor:pointer;border:1px solid #abc1c3;color:var(--ink);background:white;border-radius:6px;padding:7px;max-width:100%}select{font-weight:600}
+.gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}figure{margin:0;min-width:0}figure[hidden]{display:none}img{display:block;width:100%;border-radius:6px;background:#201f2b;aspect-ratio:26/15}figcaption{margin-top:4px}figcaption b{color:var(--ink)}.bar{background:var(--bg);color:var(--teal);padding:10px 16px;margin:16px 0;font-variant-numeric:tabular-nums}
+.scroller{max-width:100%;overflow-x:auto;margin:14px 0}table{width:100%;font-size:14px;line-height:1.7;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}th,td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{background:var(--bg);color:var(--dim);white-space:nowrap}tr:hover{background:#f3faf9}.wide{min-width:730px}.num{white-space:nowrap;text-align:right}.num td:first-child,.num th:first-child{text-align:left}
+.flow{background:#122e39;color:#eef9fa;border-radius:10px;padding:24px;display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center;font-size:14px}.flow>div{border:1px solid #62828b;padding:14px;border-radius:7px;min-width:0}.flow b{display:block;color:#94e3d0;font-size:16px}.flow .all{grid-column:1/-1}.flow .main{background:#184a4a}.flow .proposed{border-style:dashed;color:#ffe3c8}.flow .proposed b{color:#ffd1a4}
+code,pre{font:14px/1.65 ui-monospace,'DejaVu Sans Mono',monospace}code{background:#eef3f3;padding:2px 4px;border-radius:4px}pre{overflow:auto;background:#102d38;color:#e6f4f6;border-radius:7px;padding:16px;white-space:pre}ul,ol{padding-left:1.45em}li{margin:7px 0}summary{cursor:pointer;color:var(--teal);font-weight:600}details{margin:15px 0}footer{font-size:14px;color:var(--dim);margin-top:40px;padding-top:18px;border-top:1px solid var(--line)}
+@media(max-width:690px){body{padding:24px 15px;font-size:15px}.intro{font-size:16px}.metrics div{min-width:44%;flex:1}.metrics b{font-size:22px}.gallery{gap:9px;grid-template-columns:1fr}.flow{padding:12px;gap:9px;grid-template-columns:1fr}.flow>div{padding:10px}h2{font-size:21px;margin:26px 0 10px}.toolbar label{width:100%}th,td{padding:8px 9px}pre{font-size:12px}.num td:first-child,.num th:first-child{position:sticky;left:0;background:#f5faf9}}
+@media print{body{max-width:none;padding:0;font-size:11pt}h2,h3{break-after:avoid}figure,.flow,tr{break-inside:avoid}pre{white-space:pre-wrap}nav{display:none}.wide{min-width:0}table{font-size:10px}.scroller{overflow:visible}}
+</style></head><body>
+<header class="kicker">FLASHRENDER　/　RESEARCH NOTE　·　2026.12.14　·　GB10</header>
+<h1>从前视相机到跟车高位视图</h1>
+<p class="intro">用 DepthPro2-S 共享视频特征，用米制轨迹确定虚拟相机位置，再用 FlashRender 学习补全。先解决车道和车辆的位置随时间漂移的问题，再压缩生成延迟。</p>
+<div class="metrics"><div><b>3 × 81 帧</b>城市、高速、夜间的深度实测</div><div><b>18.7–19.0 ms</b>单帧深度推理中位数范围</div><div><b>66.2%</b>城市 +5 m / 20° 网格覆盖</div><div><b>133.7 s</b>城市 +1.5 m 四步生成 81 帧</div></div>
+<p><b>目标范围</b>　复现用户提供的<a href="拆解FSD-v15-视频图文笔记.html">视频图文笔记</a>中由前视画面生成虚拟视角的体验，另留共享特征给离线轨迹预测研究。<a href="https://www.tesla.com/fsd">Tesla 的公开说明</a>把 Reality View 列为 v15 功能。本项目采用自己的网络和数据，3B / 1B、车顶 5 米、18 Hz / 36 fps 等按笔记设为实验参考，不据此声称掌握 Tesla 的训练流程或内部实现。</p>
+<aside class="warn"><b>实验更新</b>　已完成 +1.5 米、俯视 10° 的两轮训练。<a href="results/mid_v2/runs/holes/index.html">第 2 轮遮挡补全与 81 帧视频</a> · <a href="reality_view/V2.md">第 2 轮复跑说明</a> · <a href="results/mid/mid_v1/index.html">第 1 轮适配器对照</a>。下文保留训练前的基线和设计记录。同步高位真值仅来自合成场景。生成画面只能用于离线研究，不能当作车辆真实感知、可通行空间或控制信号。<a href="https://www.tesla.com/ownersmanual/models/en_us/GUID-2CB60804-9CEA-4F4B-8B04-09B991368DC5.html">Tesla 车主手册</a>也说明可视化未必涵盖系统考虑的所有因素。</aside>
+<nav><a href="#results">01 实测图</a><a href="#bench">02 算力与质量</a><a href="#network">03 网络接法</a><a href="#geometry">04 标定</a><a href="#train">05 数据和训练</a><a href="#stream">06 实时化</a><a href="#checks">07 验收</a><a href="#run">08 复跑</a></nav>
+<h2 id="results"><span>01</span>哪些像素能从原片投过来？</h2>
+<p>切换片段、虚拟机位和时间。图 ① 至 ④ 是几何对照。图 ⑤ 和 ⑥ 仅在已实测的城市机位显示，均由未接入深度的 FlashRender 生成。选择其余条件时不会代入别的实验结果。</p>
+<div class="toolbar"><label>片段 <select id="scene"><option value="city">城市路口</option><option value="highway">高速公路</option><option value="night">夜间道路</option></select></label>
+<label>相对原相机上移 / 下俯 <select id="view"><option value="identity">原机位</option><option value="low">0.5 m / 5°</option><option selected value="mid">1.5 m / 10°</option><option value="high">3 m / 15°</option><option value="roof">5 m / 20°</option></select></label>
+<label>帧 <select id="time"><option value="0">0 · 0.00 s</option><option selected value="40">40 · 2.00 s</option><option value="80">80 · 4.00 s</option></select></label>
+<button id="jump">查看末帧伪影</button></div>
+<div class="gallery">
+<figure><img id="a" alt="道路源视频"><figcaption><b>① 输入</b>　原视频经缩放、居中裁切后的前视画面。</figcaption></figure>
+<figure><img id="b" alt="单目深度"><figcaption><b>② DepthPro2-S</b>　暖色近，冷色远。深灰表示本次排除的深度。</figcaption></figure>
+<figure><img id="c" alt="直接点投影"><figcaption><b>③ 点投影</b>　每个有效源像素投到一个目标像素，近处优先。</figcaption></figure>
+<figure><img id="d" alt="网格投影"><figcaption><b>④ 网格重投影</b>　插值后仍可能拉伸。深灰为无网格支撑区。</figcaption></figure>
+<figure id="panel4"><img id="e" alt="原生四步重拍"><figcaption><b>⑤ FlashRender · 4 NFE</b>　全画面生成。<a id="link4">四画面对照视频</a></figcaption></figure>
+<figure id="panel1"><img id="f" alt="原生一步重拍"><figcaption><b>⑥ FlashRender · 1 NFE</b>　仅调整采样步数的对照。<a id="link1">四画面对照视频</a></figcaption></figure>
+</div>
+<p id="support" class="bar" aria-live="polite"></p>
+<p>过滤非有限值和 0.5 至 80 米之外的估计深度。相邻像素组成三角形，最大与最小深度比大于 1.08 时弃用，剔除背面，再做透视校正插值和 Z-buffer。阈值是本次研究的初始选择。覆盖率按目标画布像素统计后取 81 帧平均。它受天空、视野、采样间距、网络误差和超参数共同影响。夜间的错误深度也能铺满画布。</p>
+<h3>固定俯角再看高度</h3>
+<div class="scroller"><table class="num"><thead><tr><th>网格覆盖率</th><th>+0 m / 10°</th><th>+1.5 m / 10°</th><th>+3 m / 10°</th><th>+5 m / 10°</th><th>+5 m / 20°</th></tr></thead><tbody id="heightRows"></tbody></table></div>
+<p>城市机位从 +1.5 米升到 +5 米，固定 10° 下俯时覆盖从 74.0% 降到 52.9%。改为 20° 后地面占比增加，覆盖回升到 66.2%。近处银色轿车的顶部仍有大块缺失。建议先跑 +0.5 米，再考核 +1.5 米，最后单独报告 +5 米结果。</p>
+<h2 id="bench"><span>02</span>同一段视频，长窗口、短窗口和一步采样</h2>
+<div class="scroller"><table class="num"><thead><tr><th>深度分支</th><th>ViPE fx / px</th><th>ViPE 首尾距离¹</th><th>数据集首尾 / m</th><th>P50 / ms</th><th>P95 / ms</th></tr></thead><tbody id="depthRows"></tbody></table></div>
+<p class="small">¹ 未校准的 ViPE 单目平移尺度。各段均改用名义内参和 global_pose。深度计时使用 GB10、BF16 自动混合精度、逐帧 KV 缓存，窗口含当前帧共 16 帧。每段去掉最早 16 帧，逐帧同步 CUDA，含张量传输、归一化、特征与深度解码，不含视频读取、写盘、几何处理和画面生成。</p>
+<div class="scroller"><table class="num"><thead><tr><th>生成对照 · 点击查看视频</th><th>帧号</th><th>NFE</th><th>秒 / 段</th><th>帧 / 秒</th><th>投影 MAE</th><th>前 9 / 后 9</th></tr></thead><tbody id="renderRows"></tbody></table></div>
+<p class="small">仅城市段。采用同一条原片中帧字幕、首帧 CLIP、VAE、seed 0 与 Stage 3 权重。NFE 是每次采样过程调用去噪网络的次数。计时包括管线内部的编码、模型调度、采样与解码，不含权重初始化、BLIP-2 生成字幕和 MP4 写出。不同窗口运行顺序和缓存状态有影响，均为单次观测。9 帧组重新把各自起点设为坐标原点。使用了整段字幕和已知的 9 帧输入，属于离线对照。</p>
+<p>投影 MAE 在网格覆盖区逐帧比较生成图和重投影的 RGB 平均绝对差，范围 0 至 255。两者都可能错，只用它排查分歧。打开城市 +1.5 米的末帧，可以看到路面附近有重复网格和颜色破损。单独调节相机矩阵尚不足以得到稳定的高位跟车画面。</p>
+<div id="benchNote" class="bar"></div>
+<h3>同是第 80 帧，为什么先做短窗口？</h3>
+<div class="gallery">
+<figure><img id="longFrame" alt="整段生成的第80帧"><figcaption><b>连续 81 帧</b>　0 到 80 帧使用同一套坐标原点，末段有明显网格状伪影。</figcaption></figure>
+<figure><img id="shortFrame" alt="独立九帧片段的末帧"><figcaption><b>独立的 9 帧</b>　从第 72 帧重设原点。路面更清晰，但没有证据证明达到了请求的相机高度。</figcaption></figure>
+</div>
+<p>两次均请求 +1.5 米、下俯 10°，四步采样。末 9 帧投影 MAE 由 35.43 降至 25.37。窗口长度、绝对位移范围、CLIP 首帧和随机噪声形状一起改变，尚不能归因于其中任何单一因素。下一轮对相同 9 帧固定噪声和首帧，仅切换全局与局部坐标，再固定坐标改变窗口长度。</p>
+<p class="small">完整 81 帧的一步组首次在写出前中断，表内为单独重跑的完整结果。其余三组短窗口共用一次加载的管线。耗时不能用来估算纯 DiT 加速比。</p>
+<h2 id="network"><span>03</span>网络怎么接</h2>
+<p>这里用 UVE 表示本项目共享的视觉编码器。选择 <a href="https://huggingface.co/apple/DepthPro2-S">DepthPro2-S</a> 的视频编码器作为起点，整网 24,310,497 个参数。它能给出单目深度和时序特征，车道、交通灯、遮挡、动态物体与行为意图还需要相应的监督信号。</p>
+<div class="flow" aria-label="共享视觉与生成网络结构">
+<div class="all"><b>前视视频 ＋ 相机标定 ＋ 时序姿态</b>20 Hz · 832 × 480 · 每帧带时间戳</div>
+<div class="all main"><b>↓　DepthPro2-S　/　共享四层时序特征</b>ViT-S / 16　→　block 2、5、8、11　→　各 30 × 52 × 384</div>
+<div><b>↓　DPT 深度解码</b>相机 Z 深度 → 网格与 Z-buffer → 目标 UV、深度、可见掩码</div>
+<div class="proposed"><b>↓　离线理解分支</b>静态区域与物体运动、可见性、可选未来轨迹预测。独立评估，不读取生成画面。</div>
+<div class="all proposed"><b>↓　GeometryAdapter　/　+1.5 米适配器已训练</b>四层加权 → 投到目标特征网格 → 时间分组 → 零初始化的 1536 维残差</div>
+<div><b>保留原片条件</b>Wan VAE 编码整段视频<br>CLIP 首帧、UMT5 文本</div>
+<div><b>保留相机条件</b>源与目标 Plücker 光线<br>源到目标相对位姿、相机相位</div>
+<div class="all"><b>↓　FlashRender　/　30 层 DiT</b>原始版 4 NFE 已实测　·　上方适配器仅加在目标 token 上，已完成冻结主干的训练</div>
+<div class="all proposed"><b>↓　输出与回退</b>生成 RGB ＋ 投影支撑来源 ＋ 时间戳 ＋ 不确定区；低可信时显示原片与几何层</div>
+</div>
+<p class="small">实线框代表已有组件，虚线框含待开发内容。第一个版本保留 VAE、CLIP、文本编码的计算开销。要实现所有消费分支只调用一份主干，还需要把外观信息蒸馏到学生模型。</p>
+<h3>接口与张量形状</h3>
+<div class="scroller"><table class="wide"><thead><tr><th>位置</th><th>本机配置</th><th>具体操作</th></tr></thead><tbody>
+<tr><td>共享编码</td><td>每层 [B,T,30,52,384]</td><td>RGB 按 ImageNet 均值方差归一化。单帧调用 encoder.encode，跨帧注意力在零起始的第 5、7、9、11 层。缓存只含当前帧及历史。四个输出抽头与深度头共享计算。</td></tr>
+<tr><td>目标几何</td><td>UV [B,T,480,832,2]<br>Z、M [B,T,480,832]</td><td>每个目标像素记录源坐标、目标深度和有效性。未命中用无效标记，禁止当作零距离。预训练几何通道后增加时间、动态与一致性评分。</td></tr>
+<tr><td>源与目标潜变量</td><td>各 [B,16,21,60,104]</td><td>81 帧经原始 VAE 的时间压缩，目标从噪声初始化。两路各补零至 32 个通道，再沿时间维顺序拼接。9 帧时各有 3 个潜时间步。</td></tr>
+<tr><td>光线与位姿</td><td>traj 与 traj_cond 各 [B,T,19]<br>rel_poses [B,T,12]</td><td>19 维依次为占位、归一化 fx/fy/cx/cy、两个占位和 c2w 的前 3×4。光线使用 [o×d,d]。相对位姿首帧重复 4 次后每 4 帧合并成 48 维。</td></tr>
+<tr><td>目标残差</td><td>81 帧 [B,32760,1536]<br>9 帧 [B,4680,1536]</td><td>四层学习权重融合，384 → 128，按每个 16×16 补丁的有效 UV 均值重采样，拼接覆盖率与逆深度。首帧单列，其余每 4 帧平均。130 → 128 → 1536，末层零初始化。</td></tr>
+<tr><td>生成输出</td><td>81 帧 [B,65520,1536] 联合输入</td><td>原网络先放目标、后放源。只有前半叠加适配器残差，另一半保留。DiT 预测更新量，调度器更新目标潜变量，最后用 Wan VAE 解码。</td></tr>
+</tbody></table></div>
+<p><a href="reality_view/adapter.py">适配器原型</a>有 263,428 个可训练参数。用城市第 40 帧的真实特征和投影做了零残差、输出层梯度、只修改目标半段的单元测试，另测了 9 帧和 81 帧分组。后续实验已把适配器挂到主模型并通过完整四步生成回传梯度。单元测试通过只能说明接口形状和梯度路径正确。</p>
+<details open><summary>下一次代码改动应落在哪里</summary>
+<ol>
+<li>从 <a href="reality_view/depth.py">depth.py</a> 取得每帧四层特征，流式传给适配器。基线只把 0、40、80 帧存盘用于验证，后续训练已按 9 帧窗口重新提取全部特征。不能把这三帧复制成 81 帧。</li>
+<li>在模型构建完成后注册 <code>dit.geometry_adapter</code>，让新参数随优化器和检查点保存。先加载原检查点、再注册新模块，恢复训练时额外读取适配器权重。冻结主干时保留从损失穿过 DiT 到适配器的反向图。</li>
+<li>让 <a href="diffsynth/pipelines/wan_video_new.py">wan_video_new.py</a> 接收可选 <code>geo_residual</code>。在 <code>model_fn_wan_video</code> 调用 <code>dit.patchify</code> 后、进入 30 层循环前按下方方式融合。每个窗口只算一次，四次去噪复用。训练与推理都走同一路，关闭时严格回归基线。</li>
+</ol>
+<pre># 计划中的接线示意，当前 retake.py 没有启用该条件
+geo_residual = dit.geometry_adapter(taps, target_uv, target_z)
+# model_fn_wan_video 内
+x, (f, h, w), abs_cam_emb = dit.patchify(x, control_camera_latents_input)
+if geo_residual is not None:
+    x = inject_target(x, geo_residual)
+# 保留现有 rel_pose_embedding、相机相位、DiT 和调度器</pre>
+<p>UV 均值在深度边缘可能把前车和背景混起来。下一版按深度分层采样或将源特征按可见性前向投影，单独评估车顶与车道边界。需要更强条件时再比较第 0、10、20 层的多点注入。</p>
+</details>
+<p><b>为什么先保留原分支？</b> <a href="FlashRender-Ablation.html">本机上一轮消融</a>中，清零 VAE 后路口身份丢失。对 19.88° 右转指令，清零相对位姿后只转到 4.93°，清零光线分支后仅 0.065°。全零初始潜变量还会退化为灰屏。这些是原地右转的单段证据，不能推断高位平移也已解决。</p>
+<h2 id="geometry"><span>04</span>先确定“高五米”相对于谁</h2>
+<p>前视单目不能看到本车全部外形、车尾和完整侧后方。当前虚拟相机固定在源相机局部坐标中，和原摄像头一起运动。+5 m 表示沿相机局部上方平移 5 米。若要固定离地 5 米，需标定安装高度、路面法向和车体姿态。若要车顶上方 5 米，还要加车顶高度及安装点差。完整第三人称视图还要后移相机、补侧后视来源和单独绘制本车。</p>
+<pre>OpenCV 相机坐标   X 向右，Y 向下，Z 向前
+K 原图            1164 × 874，名义焦距 910 px
+缩放与裁切         832 × 625 → 去掉顶部 72 行、底部 73 行
+K 实验            fx=650.447, fy=650.744, cx=416, cy=240.5
+D_s(u,v)          = fx / (832 · inverse_depth)
+P_s               = D_s · inv(K_s) · [u+0.5, v+0.5, 1]ᵀ
+T_s(t)            = inv(T_world_camera(0)) · T_world_camera(t)
+Δ                 = [Rx(−pitch), (0, −height, 0)ᵀ]
+T_t(t)            = T_s(t) · Δ
+rel_poses         = inv(T_s(t)) · T_t(t) = Δ
+P_t               = inv(T_t(t)) · T_s(t) · P_s     （齐次点）
+pixel_t           = project(K_t · P_t)</pre>
+<p>相机输入采用 <a href="https://github.com/commaai/comma2k19/blob/master/utils/camera.py">comma2k19 名义内参与设备轴定义</a>。从 <a href="https://github.com/commaai/comma2k19/blob/master/README.md">global_pose</a> 读取同帧时戳、ECEF 位置和 Hamilton 四元数，用双精度减去首帧位置，按项目工具的设备到世界方向构建旋转，设备轴由前、右、下换为右、下、前。检查三段位移主要沿正 Z 方向，平面测试验证向上移相机时投影向下移。数据集位姿也是估计值，真实安装误差和单目深度尺度仍需独立校验。</p>
+<p>本轮从已有 832×480 输入 MP4 估计深度，FlashRender 按原脚本从 clip 重新缩放，存在一次视频编码差异。训练时统一读取同一 RGB 张量、同一裁切和时间戳。当前给定 fx，未加载单独的 DepthPro2-focal。新设备优先使用标定值，缺失时才用本地焦距头估计并对整段锁定焦距。</p>
+<p>同帧刚性偏移的投影只依赖 Δ，绝对轨迹会消去。历史多帧融合和 FlashRender 两侧的绝对光线仍然需要轨迹。使用历史帧时，把静态像素从 T_s(t−k) 投到 T_t(t)，以深度一致性和时间衰减过滤。动态车辆只用当前帧或经过独立运动补偿的历史。禁止直接累计所有点，否则行驶车辆会拖影。</p>
+<h2 id="train"><span>05</span>怎样得到可以训练的高位画面</h2>
+<h3>先解决数据配对，再训练生成器</h3>
+<p>comma2k19 提供单目道路视频和相机轨迹。没有同一时刻、升高 5 米的第二台相机。直接把网格图填成一张完整伪标签会教会模型复制投影拉伸。建议给每个训练像素记录来源和权重。</p>
+<div class="scroller"><table class="wide"><thead><tr><th>数据源</th><th>用途</th><th>能监督的内容</th></tr></thead><tbody>
+<tr><td>已准备的三段样本</td><td>固定演示与回归集</td><td>调试标定、缓存、位姿方向与运行时间。三段不能充当泛化评测集。</td></tr>
+<tr><td>扩展的 comma2k19</td><td>源视角重建、时序与几何自监督</td><td>相邻帧互投，剔除遮挡、动态物体和低置信深度。周边帧只提供实际拍到的有限视差。先按行程和路段划分，再切窗，防止同一段道路泄漏。</td></tr>
+<tr><td>仿真中的同步多相机</td><td>优先构建严格配对的目标视频</td><td>用可控模拟器记录同一个世界时刻的前视及 +0.5、1.5、3、5 米相机，另存内外参、深度、语义、实例和可见性。对路口、小物体、遮挡和夜间独立采样。同步画面可监督新显露面。</td></tr>
+<tr><td>实拍同步相机或离线场景重建</td><td>缩小仿真域差异</td><td>优先使用已标定、合规采集的同步多机位。静态区域可用多趟重建后渲染的目标视角作低权重伪标签，记录视角基线和观测数。移动车辆必须同刻配对，不能把不同趟车流拼成真值。</td></tr>
+</tbody></table></div>
+<p>建议第一批先做 100 组同步短窗的过拟合测试，再扩到千组级独立片段。清单按场景记录行程 ID、相机 ID、时间戳、源与目标 RGB、K、世界位姿、源深度、动态掩码、可见掩码、标签来源与权重。按行程隔离训练、验证、测试。低成本先以 416×256、9 帧、batch 1、混合精度验证；重新处理输入时必须同步更新内参。</p>
+<h3>训练顺序与停止条件</h3>
+<ol>
+<li><b>几何基线。</b>先做同机位、纯旋转、小幅升高三种测试。校验映射方向、焦距、原点、重投影坐标和遮挡规则。高位视角里，天空、车顶、原视野之外的区域单独统计。定位问题先于模型微调。</li>
+<li><b>配对重建。</b>首先冻结 DepthPro2-S、VAE、CLIP、文本编码与 DiT。用有目标的训练样本编码得到 z₀，采样高斯 ε，构造 zₜ=(1−t)z₀+tε。以相同的 t=r 训练速度目标 ε−z₀，先只优化几何适配器。建议 AdamW、初始 lr 1e−4、梯度裁剪 1.0、累积 8 次，按验证曲线调整。只保留 Stage 3 时，更稳妥的起步是固定四步调度，对配对目标做四步输出回归，避免破坏原有时间条件。</li>
+<li><b>补全与时序。</b>有真实配对时联合计算目标 RGB / 感知损失、可见区结构误差、有效静态区域相邻帧重投影差；动态物体用独立的运动对应。按有效像素数归一化。缺少目标的样本仅施加有观测支撑的损失，不把孔洞当作黑色真值。边缘有系统误差时再加 rank 8 的注意力 LoRA。</li>
+<li><b>蒸馏。</b>先固定通过验证的四步教师，同一输入和噪声训练两步学生拟合区间终点，再训练一步，保留配对目标校正教师伪影。用 σ 从噪声 1 到图像 0 的约定，区间平均速度 u=(zₜ−zᵣ)/(t−r)，终点 zᵣ=zₜ−(t−r)u。真实 MeanFlow 训练还需相应的时间条件和训练目标。只调一次调用次数属于性能对照。参见 <a href="https://arxiv.org/abs/2505.13447">MeanFlow</a> 与 <a href="https://arxiv.org/abs/2609.03563">FlashRender</a>。</li>
+<li><b>长时间运行。</b>先在 9 帧上训练，再以 17、33 帧或多个短窗滚动验证。训练时逐步用学生自己的历史输出替代真实历史，用遮挡、急转和丢帧模拟重置。记录每次重置前后的漂移。</li>
+</ol>
+<aside>本机仅核对到 Stage 3 的 <code>onpolicy_epoch_5.safetensors</code>。直接走官方全流程还需补齐 Stage 1、2 权重、训练依赖、配对数据和相应资源。原项目的 <a href="train.py">train.py</a>、<a href="train_meanflow.py">train_meanflow.py</a>、<a href="train_onpolicy.py">train_onpolicy.py</a> 可作为不同阶段的参考，现有四步检查点没有自动学会高位几何或递归补全。单机优先缓存固定条件与教师输出，实测显存后再决定是否扩展训练。</aside>
+<h3>如何验证“一份编码器，多路消费”</h3>
+<p>先分出一个独立的离线轨迹预测头。将四层特征按空间池化或投到局部鸟瞰网格，加入历史自车速度和时间差，用因果时序网络预测未来 1、2、3 秒相对位置和航向。用 global_pose 构造未来标签，将未来点转换到当前车体坐标。当前输入只含过去到当前帧。按时间点报告 ADE、FDE 和航向误差，与匀速外推对照。通过显式计数确认每个相机每帧只跑一次编码器，比较共享前后的耗时和任务精度。</p>
+<p>该分支只用于检查表示能否迁移。若贴近笔记的中控显示，可将经过验证的离线路线点按目标相机矩阵投影为单独图层，用深度测试决定遮挡。本车轮廓来自已知几何。未知路线不叠加虚构箭头，生成图不回流到预测或控制。</p>
+<h2 id="stream"><span>06</span>如何接近实时</h2>
+<p><b>先做原生 20 Hz 回放。</b>每帧间隔 50 ms。深度分支当前约 19 ms，余下时间还要解码、上传、投影、合成和显示。现有 CPU 网格渲染是正确性参考，下一版要把深度、Z-buffer、UV 采样和合成留在 GPU 上。几何显示使用最新一帧，生成补全异步刷新。超时就显示有支撑的几何层和原片，标明未覆盖区。</p>
+<pre>历史到当前的 RGB → 因果 UVE → Z、特征、时间戳 → 当前目标投影 Gₜ、掩码 Mₜ
+旧目标帧和深度 → 相机运动补偿，剔除遮挡和动态不一致 → 可信历史 Hₜ
+当前投影优先 → 仅用可信历史补空 → 剩余区域交给低分辨率学生
+显示层 → 记录直接投影 / 历史 / 生成 / 未知的来源与年龄 → 叠加独立 UI</pre>
+<p><b>训练时就引入历史起点。</b>用上帧重投影后的潜变量作条件，再测试 z_init=(1−σ)·warp(z_prev)+σ·ε。可信区尝试较小 σ，孔洞和重新显露区提高噪声。需要让模型接收掩码并在对应噪声分布下训练；当前调度器默认全局时间标量，不能直接把逐像素 σ 塞进去。先做全局 σ 和历史条件通道，再比较空间自适应版本。切镜、轨迹跳变、历史过期或重投影不一致时清空缓存。</p>
+<p><b>把 18 Hz 与 36 fps 拆开看。</b>笔记中 4/18 和 8/36 都为 222.2 ms，只说明分组节拍一致，无法推导首帧延迟。20 fps 原片的 9 帧跨 0.4 秒。首帧加 8 个新帧满足 Wan 的 4k+1 约束，但没有额外实拍的 36 Hz 真值。滚动窗口要明确区分已到达帧、插值帧与预测帧。直接把 MP4 改成 36 fps 不算实时验证。</p>
+<p><b>性能预算。</b>分开记录预热、首包延迟、稳定 P50/P95、帧龄、队列长度、峰值内存、连续 10 分钟掉帧率。按时钟追踪采集到显示，无未来输入。再测试减少模型搬运、缓存固定字幕、缩小潜空间、裁剪注意力范围、轻量解码器和量化。算力上界写成 min(峰值算力, 带宽 × 每字节运算数)。10 亿个单字节权重每次全读一次、每秒 18 次仅对应 18 GB/s 的权重流量；实际还要计激活、注意力、缓存与重复访问。不要用笔记的硬件数字推断 GB10 实际帧率。</p>
+<h2 id="checks"><span>07</span>实验矩阵与验收</h2>
+<p>下表是下一轮的验收建议，尚未宣称过线。先按相同输入、相机轨迹、分辨率和随机种子配对；后续至少重复 3 个种子，按路段聚合，不把连续帧当作独立样本。</p>
+<div class="scroller"><table class="wide"><thead><tr><th>轮次</th><th>受控对比</th><th>推进到下一步的依据</th></tr></thead><tbody>
+<tr><td>A · 坐标</td><td>原位 / 平面 / 纯旋转 / 固定 10° 的高度扫描</td><td>原位回投有效像素一致，已知平面误差小于 1 px。标定不满足时停止比较生成质量。</td></tr>
+<tr><td>B · 几何</td><td>点投影、网格、静态历史融合、动态遮罩</td><td>分别报告有效覆盖率、历史年龄、车道重投影误差、动态物体重影率。不允许用错误的历史填满孔洞。</td></tr>
+<tr><td>C · 条件</td><td>原版、深度与掩码、仅时序特征、特征加几何、再加历史</td><td>关闭适配器回归基线。同步目标上可见区与新显露区分开报告 PSNR / SSIM / LPIPS、边缘偏移、物体新增及消失。建议以验证集几何误差降低 10% 且关键物体漏失不增加作为初筛。</td></tr>
+<tr><td>D · 时序</td><td>独立窗口、同噪声、对齐的历史条件、带重置的递归</td><td>统计跨窗闪烁、长期漂移和异常恢复帧数。用连续长段验证，不只截取最好的一帧。纯旋转 RotErr 无法验证相机实际升高了几米。</td></tr>
+<tr><td>E · 速度</td><td>相同教师、4 / 2 / 1 NFE、低分辨率局部补全</td><td>分别测模型常驻和换入换出两种模式。初期几何预览目标为 20 Hz、P95 小于 50 ms。若目标为每 222 ms 输出八帧，还要测首帧延迟和排队时长，不能拿渲染吞吐替代。</td></tr>
+</tbody></table></div>
+<aside><b>推荐优先级</b>　先用合成配对验证高位监督和适配器，再做跨帧遮挡补全。只有位置和时序通过验收，才值得投入一步蒸馏。若目标只是尽快获得可解释的跟车视图，先保留网格和未知区，FlashRender 在离线链路生成对照样本。</aside>
+<h2 id="run"><span>08</span>在 spark-c837 上复跑</h2>
+<p>项目根目录中已有 FlashRender 环境、三段源视频和本地权重。DepthPro2-S 通过本地 <code>from_pretrained</code> 严格加载 <code>config.json</code> 与 <code>model.safetensors</code>。为避免与 FlashRender 使用的旧版 timm 冲突，额外依赖只安装在 results/reality/deps，由深度子进程单独使用。首次安装可能需要网络。</p>
+<pre>cd /home/canpan_spark_1/FlashRender
+# 当前机器已经完成环境与原片准备。首次部署参照 REPRODUCE.md
+# 若缺少预处理片段，先执行 ./run-comma2k19.sh
+# 若缺少隔离依赖，先执行 bash reality_view/run.sh setup
+
+# 按顺序执行。会更新 results/reality 下的同名实验文件
+bash reality_view/run.sh depth --weights /home/canpan_spark_1/depth-pro-2/DepthPro2-S
+bash reality_view/run.sh project
+bash reality_view/run.sh mesh
+OMP_NUM_THREADS=4 .venv/bin/python reality_view/adapter.py
+
+# 生产同轨迹的原版生成对照和窗口试验，串行使用同一张 GPU
+bash reality_view/run.sh render --scene city --views mid roof --steps 4
+bash reality_view/run.sh render --bench
+bash reality_view/run.sh compare
+.venv/bin/python reality_view/verify.py
+.venv/bin/python reality_view/build.py</pre>
+<p>HTML 嵌入缩略图和测量表格。MP4 和源码用相对链接，查看时保留工程目录。文中案例数字与解读对应本次测量。换数据后重新生成动态表格时也要复核正文。每个视频的四个画面分别是源视频、估计深度、网格重投影和生成对照。</p>
+<div class="scroller"><table><thead><tr><th>文件</th><th>用途</th></tr></thead><tbody>
+<tr><td><a href="reality_view/camera.py">camera.py</a> · <a href="reality_view/depth.py">depth.py</a></td><td>米制相机轨迹和共享视觉编码。<a href="results/reality/city/depth.json">逐帧耗时</a>、z_m.npy 以及三组抽头特征。</td></tr>
+<tr><td><a href="reality_view/project.py">project.py</a> · <a href="reality_view/mesh.py">mesh.py</a> · <a href="reality_view/raster.cpp">raster.cpp</a></td><td>点投影、三角网格与 UV。<a href="results/reality/city/coverage.csv">逐帧点覆盖 CSV</a> · <a href="results/reality/city/mesh.json">网格覆盖 JSON</a></td></tr>
+<tr><td><a href="reality_view/adapter.py">adapter.py</a> · <a href="reality_view/retake.py">retake.py</a></td><td>未训练适配器的单元测试、使用全局轨迹和指定外参进行原版重拍。</td></tr>
+<tr><td><a href="reality_view/compare.py">compare.py</a> · <a href="reality_view/run.sh">run.sh</a> · <a href="REPRODUCE.md">复现环境</a></td><td>合成带来源标签的比较视频，查看 <a href="results/reality/city/">全部城市输出</a>。</td></tr>
+</tbody></table></div>
+<footer>FlashRender fb8ac6b · Depth Pro 2 aa389cb · NVIDIA GB10 · PyTorch 2.10.0+cu130。当前 CUDA 构建对计算能力 12.1 给出范围警告，本次实测成功。<a href="https://arxiv.org/abs/2611.26603">Depth Pro 2 论文</a> · <a href="UVE/ml-depth-pro-2/README.md">本地 API</a> · <a href="https://github.com/apple-aiml-research/ml-depth-pro-2/blob/main/LICENSE_MODEL">Apple 模型许可</a>将权重与衍生模型限定于非商业科学研究和学术开发，排除产品开发和商业用途。若目标转为产品，需要另行获得适用权利或更换模型。</footer>
+<script type="application/json" id="records">@@DATA@@</script>
+<script>
+const el=id=>document.getElementById(id);
+const {data,bench,views,tail}=JSON.parse(el('records').textContent);
+el('longFrame').src=data.city.images.mid_4nfe_80;
+el('shortFrame').src=tail;
+const titles={city:'城市',highway:'高速',night:'夜间'};
+const f=(v,n=1)=>v.toFixed(n);
+function row(target,cols){
+ const tr=document.createElement('tr');
+ for(let col of cols){const td=document.createElement('td');td.innerHTML=col;tr.append(td)}
+ el(target).append(tr)
+}
+for(const [scene,c] of Object.entries(data)){
+ const d=c.stats;
+ row('heightRows',[titles[scene],...['fixed0','mid','fixed3','fixed5','roof'].map(k=>f(c.mesh[k])+'%')]);
+ row('depthRows',[titles[scene],f(d.vipe_fx),f(d.vipe_displacement,2),f(d.pose_displacement_m,2),f(d.p50_ms,2),f(d.p95_ms,2)])
+}
+function video(key){return 'results/reality/city/compare_'+key+'.mp4'}
+for(const b of bench){
+ const m=b.meta,s=m.start||0;
+ const name='+'+m.offset_m+' m / '+m.pitch_deg+'°';
+ row('renderRows',['<a href="'+video(b.key)+'">'+name+'</a>',s+' – '+(s+m.frames-1),m.nfe,f(m.seconds,2),f(m.fps,2),f(b.gap,2),m.frames===9?'—':f(b.first)+' / '+f(b.last)])
+}
+el('benchNote').textContent='9 帧首窗的四步与一步耗时分别为 '+f(bench[3].meta.seconds)+' 和 '+f(bench[4].meta.seconds)+' 秒。一步对照仍需整个编码和解码管线，单次计时受调度影响。两组都没有达到 0.22 秒的分组目标。';
+function update(){
+ const s=el('scene').value,k=el('view').value,t=el('time').value,c=data[s];
+ function img(id,key){el(id).src=c.images[key+'_'+t]}
+ img('a','source');img('b','depth');img('c',k);img('d','mesh_'+k);
+ for(const [n,id] of [[4,'e'],[1,'f']]){
+  const key=k+'_'+n+'nfe',ready=!!c.images[key+'_'+t];
+  el('panel'+n).hidden=!ready;
+  if(ready){img(id,key);el('link'+n).href=video(key)}
+  else{el(id).removeAttribute('src');el('link'+n).removeAttribute('href')}
+ }
+ el('support').textContent=titles[s]+' · 全段 81 帧均值　点投影 '+f(c.point[k])+'%　网格 '+f(c.mesh[k])+'%　无网格支撑 '+f(100-c.mesh[k])+'%';
+}
+for(const id of ['scene','view','time'])el(id).onchange=update;
+el('jump').onclick=()=>{el('scene').value='city';el('view').value='mid';el('time').value='80';update();el('panel4').scrollIntoView({block:'center'})};
+update();
+</script></body></html>

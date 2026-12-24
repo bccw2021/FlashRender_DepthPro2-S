@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>跟踪、场景记忆与高位视角 · Reality View 05</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4f0;color:#172e32;font:16px/1.75 system-ui,"Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1160px;margin:auto;padding:0 26px}header{background:#102f35;color:white;padding:30px 0 85px}
+a{color:#086d65;text-underline-offset:4px}header a{color:#98ead4}nav,.controls,.row,.between{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.between,nav{justify-content:space-between}nav,.tag,small{font-size:13px}.tag{font-weight:700;letter-spacing:.13em;color:#137669}nav b{letter-spacing:.15em;color:#9fe4d4}
+h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(28px,4.3vw,50px);line-height:1.28;margin-top:26px;letter-spacing:-.035em}
+header p{max-width:900px;color:#cee4e3}main{margin-top:-62px}h2{line-height:1.4;font-size:clamp(21px,3vw,29px)}
+section,.tiles{background:white;border:1px solid #dce3de;padding:26px;margin-bottom:20px;border-radius:16px}
+.tiles,.panes,.pipeline{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.tiles>div{padding:0 14px;border-left:3px solid #199682}.tiles div:nth-child(3){border-color:#d37a38}
+.tiles b{display:block;font-size:clamp(18px,1.95vw,25px);line-height:1.4}.tiles span,small,.hint,figcaption{color:#52676b;font-size:14px}
+.panes{grid-template-columns:repeat(2,minmax(0,1fr))}figure{margin:0}canvas{width:100%;display:block;background:#173337;border-radius:8px}
+figcaption{font-weight:600;margin:4px 0 6px}figcaption strong{color:#086d65}button,select{font:inherit;font-size:14px;padding:7px 13px;border-radius:8px;border:1px solid #c3d3cd;color:#133436;background:white;max-width:100%;cursor:pointer}button:hover,button.active,#play{background:#116e65;color:white}button:disabled{opacity:.55}
+.row{margin:12px 0}input{accent-color:#107467;min-width:60px;flex:1}output{font:14px ui-monospace,monospace}
+#viewer[data-ready=false] canvas{opacity:.35}#note,aside{padding:13px 16px;background:#edf6f3;border-radius:9px;margin:12px 0;color:#254a4c;font-size:15px}aside.warn{background:#fff3e9;color:#81451c}
+.pipeline{margin:18px 0}.pipeline div{border-top:3px solid #268675;padding:12px;background:#f2f7f6;border-radius:6px}.pipeline b{display:block}.pipeline span{font-size:14px}
+.scroll{overflow-x:auto;margin:12px 0 18px}table{border-collapse:collapse;min-width:100%;font-size:14px;text-align:right;white-space:nowrap}
+th,td{border-bottom:1px solid #dfe8e5;padding:9px 10px}th:first-child,td:first-child{text-align:left}th{background:#edf2f1;font-weight:600}
+tr.emph{color:#075f55;background:#ddf4eb;font-weight:bold}td[data-bar]{background:linear-gradient(90deg,#cee3dc var(--bar),transparent var(--bar)) left bottom/100% 4px no-repeat}
+details{padding:10px 0;border-top:1px solid #d9e3df}summary{font-weight:650;cursor:pointer;margin-bottom:6px}
+footer{font-size:14px;padding:0 0 40px;color:#415c5f}code{overflow-wrap:anywhere}
+@media(max-width:760px){main,header>div{padding:0 12px}section,.tiles{padding:15px;border-radius:12px}.tiles,.pipeline{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tiles>div{padding:0 6px}.tiles b{font-size:clamp(14px,4vw,20px)}.tiles span,small{font-size:12px}.panes{gap:7px}.controls,.row{gap:6px}figcaption{font-size:12px}body{font-size:15px}select,button{padding:6px 8px}#slider{flex-basis:100%}}
+@media(max-width:560px){.panes{grid-template-columns:1fr}.panes figure:nth-child(-n+2){display:none}.panes.expanded figure{display:block}}
+#auditImg{display:block;width:100%;border-radius:8px}.captions{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;font-size:14px;color:#31625b}.scroll td:first-child{font-weight:500}
+#trajectory{width:100%;display:block;background:#f3f6f4;border-radius:8px}#trailTable{min-height:72px}
+@media(max-width:560px){.captions{font-size:11px}.pipeline{grid-template-columns:1fr}#viewer .between{gap:7px}}
+</style>
+<header><div><nav><b>REALITY VIEW　/　05</b><div class="row"><a href="../mid_v4/index.html">第四轮</a><a href="#scores">消融测试</a><a href="#road">实拍抽查</a><a href="../../reality_view/V5.md">复现实验 ↗</a></div></nav>
+<h1>视角抬高 1.5 米后，车身还原得怎样？</h1>
+<p>前视光心上移 1.5 米，下俯 10°。在新增的 40 段模拟视频里，V5 的空洞帧差误差每段都更低。横穿车辆的车身细节却更容易被背景覆盖。拖动时间轴，可以分别检查动态目标、历史观测和最终画面。</p>
+</div></header>
+<main>
+<div class="tiles" id="summary"></div>
+<section id="viewer" data-ready="false">
+<div class="between"><div><div class="tag">01　逐帧核对</div><h2>同一时刻的画面对照</h2></div><select id="scene" aria-label="场景"></select></div>
+<div class="controls"><button data-scene="fresh">实拍皮卡</button><button data-scene="city832">城区原尺寸</button><button data-scene="hold_16">单车横穿</button><button data-scene="hold_32">双车相遇</button><button data-scene="hold_33">编号切换</button>
+<button id="expand">切换参考图</button></div>
+<div class="panes" id="panes">
+<figure><figcaption>前视相机 · 输入</figcaption><canvas></canvas></figure>
+<figure><figcaption id="reference"></figcaption><canvas></canvas></figure>
+<figure><figcaption id="baseline"></figcaption><canvas></canvas></figure>
+<figure><figcaption><strong>V5 · 实例跟踪与时序融合</strong></figcaption><canvas></canvas></figure>
+</div>
+<div class="row"><button id="play">播放</button><button id="prev" aria-label="上一帧">−1</button><button id="next" aria-label="下一帧">+1</button>
+<input id="slider" type="range" min="0" max="80" value="40" aria-label="帧序号"><output id="counter"></output><select id="speed" aria-label="播放速度"><option value="1">原速</option><option value="0.5">半速</option><option value="0.25">慢放 ¼</option></select></div>
+<div class="between"><div class="controls"><label>左下对照 <select id="method"></select></label><label>右上参考 <select id="ref"></select></label></div>
+<div class="controls"><a id="compare">四格视频</a><a id="result">V5 原尺寸视频</a><a id="trackvideo">编号视频</a><a id="trajectories">轨迹 JSON</a></div></div>
+<div id="note" aria-live="polite"></div>
+<p class="hint" id="readout"></p>
+<small>预览使用压缩的 WebP，宽度最多 416 像素。原尺寸 MP4 为 20 fps。全部指标在压缩前按原始分辨率计算。手机上可点“切换参考图”显示前视和参考两格。</small>
+<details id="positions"><summary>查看当前片段的横向轨迹与逐帧三维估计</summary>
+<p class="hint">横轴为帧序号，纵轴为局部世界坐标 X（米）。按累计掩码面积展示最多 6 条轨迹，断线表示缺测，竖线指向当前帧。每个编号代表一个预测实例，可能把同一辆车分成多个编号。展开后可用上面的时间轴逐帧查看。</p>
+<svg id="trajectory" viewBox="0 0 760 185" role="img" aria-label="预测轨迹随帧序号的变化"></svg>
+<div id="trailTable"></div>
+<small>表格列出当前帧面积最大的 6 个预测实例。三维点取自可见表面的估计深度，速度为平滑后的估计。位置单位为米，速度单位为米/秒。编号颜色循环使用。完整数据可下载轨迹 JSON。</small>
+</details></section>
+<section id="scores"><div class="tag">02　配对测试</div><h2>时序误差降低，车身区域仍有损失</h2>
+<p>新增 40 段模拟视频，来自同一个模拟器的不同随机种子。普通街景、单车横穿各 16 段，每段 9 帧。另有 8 段双车反向横穿，每段 33 帧。各段等权平均，模型在相同输入上分别运行。实拍无高位真值，单独展示。</p>
+<div id="newTable"></div>
+<aside class="warn">单车横穿中，重影风险区的误差在 16 段中都下降，但实际车身的空洞误差有 15 段上升。双车的车身空洞误差在 8 段中全部上升。只看整个画面的平均值会掩盖这项退步。</aside>
+<h3>切换场景，查看各模块带来的变化</h3>
+<div class="controls" id="sets"></div>
+<div id="scoresTable"></div><p class="hint" id="dataset"></p>
+<details open><summary>相对 V4 的变化与不确定性</summary><div id="deltaTable"></div>
+<small>差值按每段的 V5 减去 V4 计算，误差项小于零表示改善。按片段成对重采样 5,000 次，取第 2.5 和第 97.5 百分位。少于 8 段不报区间。结果限于本组模拟场景。</small></details>
+<details><summary>指标定义与消融边界</summary>
+<p>空洞是当前帧几何投影无法覆盖的位置。RGB 平均绝对误差按 0 到 255 计。帧差误差比较预测和真值各自的相邻帧差，范围为两帧空洞的并集。车身项只统计目标视角真值车辆与空洞的交集。单车风险区取只做旋转时车身投影落入空洞、且远离高位真实车身的位置。边缘 F1 和 SSIM 统计全帧。横线表示此项未计算或不适用。</p>
+<p>全部消融使用同一份 V5 权重。关闭时序后直接读取当前补全结果。关闭体素地图时保留 24 帧局部缓存。聚合运动改回 V4 的主横穿轮廓估计及其近场软抑制，连同实例后处理一起替换，因此差异不能单独归因于编号。原测试集用于跨轮复核，双车数据只用于评估。</p></details>
+</section>
+<section><div class="tag">03　实例与记忆</div><h2>跟上两辆车，能否画得更准？</h2>
+<div id="tracking"></div>
+<p>在 208 × 128 的前视图上，真值实例至少占 32 像素才计入。用匈牙利算法一对一匹配，IoU 至少 0.30。仅在同一真车连续两帧都匹配时统计换号。速度比较排除首帧，V4 取同一真值车身上速度的中位数，V5 取匹配轨迹的估计。未匹配的目标不计入速度误差。</p>
+<aside>双车时横向速度更准，但按实例处理比聚合运动多出约 0.24 的空洞误差。单车速度误差也略有上升。<a href="media/hold_33.tracks.mp4">查看 11 次换号的片段</a>，可对照<a href="media/hold_33.compare.mp4">同一时刻的高位真值和两版输出</a>。</aside>
+<h3>有多少空洞获得了较早的观测？</h3>
+<div id="history"></div>
+<p class="hint">超过 24 帧的候选只可能来自静态地图。地图也提供 24 帧以内的观测，因此关掉地图的影响包含新旧两部分。候选命中表示像素有可用历史颜色，最终输出由网络加权。实拍的 5 组输入包括同一城市行程的两种尺寸，共 4 个不同场景。</p>
+</section>
+<section id="road"><div class="tag">04　comma2k19</div><h2>道路误报减少了多少？</h2>
+<p>采用 32 个训练行程、4 个验证行程和两批各 12 个实拍行程，每个行程抽取 9 帧。只在中间帧标出部分车辆内部、固定路面和底部小区域。以下统计阈值 0.5 下最终送入渲染的车辆掩码，按行程等权平均。</p>
+<div id="auditTable"></div>
+<div class="between"><label>检查标注与分割 <select id="audit"></select></label><small id="auditStats"></small></div>
+<div class="captions"><span>抽查区域</span><span>V4 车辆预测</span><span>V5 车辆预测</span></div>
+<a id="auditLink" href="media/audit_09.png"><img id="auditImg" alt="同一帧的人工区域与两种模型的车辆掩码" src="media/audit_09.png"></a>
+<p class="hint">黄色为选中的车辆内部，红色是路面，蓝色是画面底部，可能包含路面和自车车头。绿色为模型预测。点击图片可放大。没有车辆标记的片段只统计两个负区域。<a href="media/audit_09.png">样本 09</a> 仍有车辆漏检，<a href="media/audit_23.png">样本 23</a> 在框外仍将大片路面判成车辆。</p>
+<details><summary>只换回 V4 运动网络，会发生什么？</summary>
+<p>以下两种配置共用 V5 的跟踪和近场筛选，只切换微调前后的运动网络权重。表中差异反映整个微调阶段的影响，包括模拟和实拍监督。这里的基线与上表完整 V4 的后处理不同。</p>
+<div id="adaptation"></div></details>
+<aside class="warn">第一批抽查发现初版 V5 在底部区域误报 7.28%，据此加入近场连通域筛选，第一批已参与调试。第二批在规则固定后另取。两批固定区域的零误报不能外推到整帧，车辆内部命中率也不能当作完整检测召回率。被画面下缘截断的车辆仍可能漏检。</aside>
+</section>
+<section><div class="tag">05　实现与速度</div><h2>单帧输入如何生成高位视角</h2>
+<div class="pipeline">
+<div><b>1　估计几何</b><span>输入前视 RGB、内参和米制位姿。冻结的 DepthPro2-S 估计深度，投影到上移 1.5 米、下俯 10° 的相机。</span></div>
+<div><b>2　分离车辆</b><span>用 640 步微调运动网络。按语义和深度拆分实例，利用三维运动预测、颜色和面积为相邻帧关联编号。</span></div>
+<div><b>3　检索观测</b><span>最近 24 帧保留局部历史。静态观测写入 10 厘米体素地图。每帧先查再写，生成颜色不进入地图，切换行程即清空。</span></div>
+<div><b>4　融合与保真</b><span>冻结 V4 细节网络。训练 1,256 步的小型 U-Net 从五种颜色候选中按权重融合，只改动空洞。</span></div>
+</div>
+<p>第五轮沿用 V4 轻量路径。本轮训练运动网络和时序融合网络，合计更新 209,562 个参数。完整 FlashRender 和 GeometryAdapter 保持原有权重，未参与本轮在线推理。高分辨率时，细节与时序网络在 416 × 256 上预测权重，再在原尺寸上混合颜色，细小结构可能受影响。</p>
+<div id="timing"></div>
+<p>GB10 上每轮先预热 10 帧，清空状态后测量 81 帧，重复 3 次。计算耗时包含深度、投影、跟踪、地图和补全。含解码的吞吐量另加视频解码时间。两者均不含模型加载、位姿估计、编码或显示。832 × 480 平均吞吐超过输入的 20 fps，仍有帧超过 50 毫秒。</p>
+<aside id="checks"></aside>
+<p class="hint">两份权重重新加载后，验证分数与训练记录一致。将 79 段全部重新推理，输出、掩码、编号、轨迹与缓存年龄均与已保存结果一致。<a href="recheck.json">复核记录与运动权重对照</a></p>
+<details><summary>权重、脚本与逐段记录</summary>
+<p><a href="../../reality_view/V5.md">训练与复现说明</a> · <a href="demo.mp4">原始视频流式生成</a> · <a href="weights/motion.safetensors">运动网络</a> · <a href="weights/temporal.safetensors">时序网络</a> · <a href="../mid_v4/weights/refine.safetensors">冻结的细节网络</a></p>
+<p><a href="metrics.csv">逐段指标 CSV</a> · <a href="metrics.json">指标与区间</a> · <a href="extra.json">新增模拟清单</a> · <a href="real.json">行程切分</a> · <a href="road.json">实拍抽查</a> · <a href="benchmark.json">逐帧耗时</a> · <a href="checks.json">校验记录</a></p>
+</details></section>
+<footer>离线视角合成研究 · 实拍缺少同步高位真值 · 生成的遮挡区域无法确认为真实路况，不应用于车辆控制。</footer></main>
+<script>
+const data=/*EXPERIMENT*/;
+const $=id=>document.getElementById(id),groups=data.metrics.groups,B=data.benchmark;
+const fmt=(v,d=2)=>v==null?'—':v.toFixed(d),pct=v=>fmt(v*100,1)+'%';
+const labels={v4:'V4 · 第四轮',raw:'V5 · 关闭时序融合',local:'V5 · 关闭体素地图',untracked:'V5 · 聚合运动',v5:'V5 · 完整模型'};
+const groupNames={new_street:'新增街景',new_cross:'新增单车',new_multi:'新增双车',avenue:'原街景',cross:'原横穿',sim:'原模拟长片',road:'实拍'};
+const compare=(g,k)=>fmt(groups[g].methods.v4[k])+' → '+fmt(groups[g].methods.v5[k]);
+const tile=(title,v)=>'<div><span>'+title+'</span><b>'+v+'</b></div>';
+$('summary').innerHTML=tile('单车 · 帧差误差 ↓',compare('new_cross','hole_dt'))+tile('双车 · 帧差误差 ↓',compare('new_multi','hole_dt'))+tile('双车 · 车身空洞误差 ↓',compare('new_multi','body'))+tile('832 × 480 含解码',fmt(B.city832.with_decode_fps)+' fps');
+const roads={fresh:'新行程 · 皮卡横穿',city832:'城区 · 832 × 480',city:'城区 · 416 × 256',highway:'高速公路',night:'夜间',sim50504:'合成长窗 50504',sim50507:'合成长窗 50507'};
+function options(obj,el){el.replaceChildren(...Object.entries(obj).map(([k,v])=>new Option(v,k)))}
+function selectKeys(keys,dict){return Object.fromEntries(keys.map(k=>[k,dict[k]]))}
+const names={...roads};
+for(const k of Object.keys(data.media))if(!names[k])names[k]=groupNames[data.metrics.rows[k].group]+' · '+k;
+const scene=$('scene'),ref=$('ref'),method=$('method'),slider=$('slider'),viewer=$('viewer');
+options(names,scene);
+let frames=[],version=0,timer;
+function stop(){clearInterval(timer);timer=null;$('play').textContent='播放'}
+function draw(i){
+ const m=data.media[scene.value], [cols,rows,w,h]=m.layout;
+ i=(+i+m.frames)%m.frames;slider.value=i;
+ $('counter').textContent=i+' / '+(m.frames-1)+'　'+(i/20).toFixed(2)+' s';
+ document.querySelectorAll('canvas').forEach((c,j)=>{
+  if(!frames[j])return;
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  c.getContext('2d').drawImage(frames[j],i%cols*w,Math.floor(i/cols)*h,w,h,0,0,w,h);
+ });
+ if($('positions').open)frameTracks(i);
+}
+async function update(reset){
+ stop();const run=++version;viewer.dataset.ready='false';$('play').disabled=true;
+ const id=scene.value,m=data.media[id],r=data.metrics.rows[id];
+ if(reset){
+  options(selectKeys(m.channels.filter(k=>labels[k]&&k!=='v5'),labels),method);method.value='v4';
+  options({ref:m.sim?'高位模拟真值':'投影 · 灰色为空洞',diag:'车辆与实例编号',memory:'历史点覆盖',...(m.cross?{risk:'车身与风险区'}:{}),...(m.sim?{warp:'投影 · 灰色为空洞'}:{})},ref);
+  slider.max=m.frames-1;slider.value=(m.frames-1)/2;
+ }
+ $('reference').textContent=ref.selectedOptions[0].text;$('baseline').textContent=labels[method.value];
+ $('compare').href='media/'+id+'.compare.mp4';$('result').href='media/'+id+'.v5.mp4';
+ $('trajectories').href='media/'+id+'.tracks.json';
+ $('trackvideo').hidden=m.frames<=9;
+ if(m.frames>9)$('trackvideo').href='media/'+id+'.tracks.mp4';else $('trackvideo').removeAttribute('href');
+ if(reset)plotTracks(id);
+ const note={fresh:'实拍皮卡上方仍有亮色条纹和错位轮廓。切到“车辆与实例编号”，检查哪些区域被当成车辆。实拍没有同步高位真值。',city832:'检查银色轿车车顶、车窗和远处的树木。可打开原尺寸视频查看细节。',hold_32:'两辆车在不同深度相向横穿。对照右上真值检查车顶与背景交界，再展开轨迹查看编号变化。',hold_33:'此段在连续匹配的帧间出现 11 次换号。切换到车辆与实例编号，或展开下方轨迹查看。'};
+ const help={diag:'彩色区域为预测的车辆实例。编号在短时间内保持，遮挡、漏检或分裂会导致换号。小区域只上色。',memory:'青色为 1 至 24 帧前的候选，橙色为超过 24 帧的候选，灰色为空洞且无历史候选。',risk:'绿色为模拟真值车身，橙色为可能出现重影的空洞。真值只用于评估。'};
+ $('note').textContent=help[ref.value]||note[id]||(m.sim?'高位参考来自模拟相机。切换对照条件可检查边缘及遮挡。':'本段只有前视记录，无同步高位真值。');
+ let txt='投影覆盖 '+pct(r.coverage)+'　空洞有历史候选 '+pct(r.hist)+'　超过 24 帧 '+fmt(100*r.old,3)+'%';
+ if(m.sim){const a=r.methods[method.value],b=r.methods.v5;txt+='　对照 → V5　空洞 '+fmt(a.hole)+' → '+fmt(b.hole)+'　帧差 '+fmt(a.hole_dt)+' → '+fmt(b.hole_dt);if(b.body!=null)txt+='　车身 '+fmt(a.body)+' → '+fmt(b.body)}
+ $('readout').textContent=txt;
+ try{
+  const imgs=await Promise.all(['src',ref.value,method.value,'v5'].map(async key=>{
+    const im=new Image();im.src='media/'+id+'.'+key+'.webp';await im.decode();return im;
+  }));
+  if(run!==version)return;frames=imgs;draw(slider.value);viewer.dataset.ready='true';$('play').disabled=false;
+ }catch(e){if(run===version)$('note').textContent='预览读取失败。请将 HTML 与 media 文件夹放在一起。'}
+}
+scene.onchange=()=>update(true);method.onchange=()=>update(false);ref.onchange=()=>{$('panes').classList.add('expanded');update(false)};
+document.querySelectorAll('[data-scene]').forEach(el=>el.onclick=()=>{scene.value=el.dataset.scene;update(true)});
+$('expand').onclick=()=>{if(innerWidth<=560)$('panes').classList.toggle('expanded');else{ref.value=ref.value==='ref'?'diag':'ref';update(false)}};
+slider.oninput=()=>{stop();draw(slider.value)};
+$('prev').onclick=()=>{stop();draw(+slider.value-1)};$('next').onclick=()=>{stop();draw(+slider.value+1)};
+$('play').onclick=()=>{if(timer)return stop();$('play').textContent='暂停';timer=setInterval(()=>draw(+slider.value+1),50/+$('speed').value)};
+$('speed').onchange=()=>{if(timer){stop();$('play').click()}};
+function table(head,body){
+ return '<div class="scroll"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody></table></div>';
+}
+function tr(cells,active=false){return '<tr class="'+(active?'emph':'')+'">'+cells.map(x=>'<td>'+x+'</td>').join('')+'</tr>'}
+
+const ink=['#056c5c','#ae520e','#235eae','#a71f60','#7140ab'];
+const tint=id=>ink[(id-1)%ink.length];
+const trackX=(i,n)=>55+623*i/(n-1);
+function plotTracks(id){
+ const rows=data.tracks[id],items=new Map();
+ for(const [i,frame] of rows.entries())for(const r of frame){
+  const key=r[0];
+  if(!items.has(key))items.set(key,{key,area:0,points:[]});
+  const t=items.get(key);t.area+=r[8];t.points.push([i,r[1]]);
+ }
+ const best=Array.from(items.values()).sort((a,b)=>b.area-a.area).slice(0,6);
+ const range=Math.max(1,...best.flatMap(t=>t.points.map(p=>Math.ceil(Math.abs(p[1])))));
+ let html='<g font-size="13" fill="#395654">';
+ for(const v of [-range,0,range]){
+  const y=83-65*v/range;
+  html+='<path stroke="#cadbd5" d="M55 '+y+'H678"/><text text-anchor="end" x="47" y="'+(y+5)+'">'+v+' m</text>';
+ }
+ for(let i=0;i<=4;i++){
+  const pos=Math.round((rows.length-1)*i/4);
+  html+='<text text-anchor="middle" y="174" x="'+trackX(pos,rows.length)+'">'+pos+'</text>';
+ }
+ best.forEach(({key,points},idx)=>{
+  let d='',last=-2;
+  for(const [i,x] of points){
+   const a=trackX(i,rows.length),b=83-65*x/range;
+   d+=(last===i-1?'L':'M')+a+' '+b;
+   html+='<circle fill="'+tint(key)+'" cx="'+a+'" cy="'+b+'" r="2.5"/>';
+   last=i;
+  }
+  html+='<path d="'+d+'" fill="none" stroke-width="2.2" stroke="'+tint(key)+'"/><text x="699" y="'+(21+idx*26)+'" fill="'+tint(key)+'">#'+key+'</text>';
+ });
+ $('trajectory').innerHTML=html+'<path id="cursor" stroke="#123537" stroke-dasharray="5 3" d="M0 8V156"/></g>';
+}
+function frameTracks(i) {
+ const rows=data.tracks[scene.value];
+ $('cursor').setAttribute('transform','translate('+trackX(i,rows.length)+' 0)');
+ const body=rows[i].slice(0,6).map(r=>tr(['<b style="color:'+tint(r[0])+'">#'+r[0]+'</b>',...r.slice(1,7).map(x=>fmt(x)),r[7],r[8]]));
+ $('trailTable').innerHTML=body.length?table(['编号','X','Y','Z','Vx','Vy','Vz','已观察帧数','区域像素'],body):'<p>当前帧没有通过筛选的实例。</p>';
+}
+$('positions').ontoggle=()=>{if($('positions').open)frameTracks(+slider.value)};
+$('trajectory').onclick=e=>{
+ const rect=$('trajectory').getBoundingClientRect(),x=(e.clientX-rect.left)*760/rect.width;
+ stop();draw(Math.round(Math.max(0,Math.min(1,(x-55)/623))*slider.max));
+};
+$('trajectory').style.cursor='crosshair';
+update(true);
+
+const keys=['new_street','new_cross','new_multi','avenue','cross','sim'];
+const scores={hole:'空洞 ↓',hole_dt:'帧差 ↓',risk:'重影风险区 ↓',body:'车身空洞 ↓',edge_f1:'边缘 F1 ↑',ssim:'SSIM ↑'};
+const swap=(g,key)=>groups[g].methods.v5[key]==null?'—':compare(g,key);
+$('newTable').innerHTML=table(['V4 → V5','段数',...Object.values(scores).slice(0,4)],
+ keys.slice(0,3).map(g=>tr([groupNames[g],groups[g].count,...Object.keys(scores).slice(0,4).map(k=>swap(g,k))])));
+function chart(g){
+ const row=groups[g],p=row.pairs,s=row.methods;
+ document.querySelectorAll('[data-group]').forEach(el=>el.classList.toggle('active',el.dataset.group===g));
+ const fields=Object.keys(scores).filter(k=>s.v5[k]!=null);
+ $('scoresTable').innerHTML=table(['方法',...fields.map(k=>scores[k])],Object.entries(labels).map(([k,name])=>
+  tr([name,...fields.map(f=>fmt(s[k][f],['edge_f1','ssim'].includes(f)?3:2))],k==='v5')));
+ $('dataset').textContent=groupNames[g]+'共 '+row.count+' 段。开启时序融合后，帧差误差从 '+fmt(s.raw.hole_dt)+' 变为 '+fmt(s.v5.hole_dt)+'。开启地图后，空洞误差从 '+fmt(s.local.hole,3)+' 变为 '+fmt(s.v5.hole,3)+'。';
+ $('deltaTable').innerHTML=table(['指标','平均差值','95% 区间','改善段数'],fields.filter(k=>p[k+'_v4']).map(k=>{
+  const {diff,ci,n,wins}=p[k+'_v4'];
+  return tr([scores[k],fmt(diff,4),ci?ci.map(x=>fmt(x,4)).join(' 至 '):'—',wins+' / '+n]);
+ }));
+}
+for(const g of keys){
+ const el=document.createElement('button');el.textContent=groupNames[g];el.dataset.group=g;el.onclick=()=>chart(g);$('sets').append(el);
+}
+chart('new_cross');
+$('tracking').innerHTML=table(['模拟场景','已匹配 / 可见车次','换号 / 连续匹配','匹配 IoU','V4 横向误差 (m/s)','V5 横向误差 (m/s)'],
+ ['new_cross','new_multi'].map(g=>{
+  const t=groups[g].tracking;
+  return tr([groupNames[g],t.matched+' / '+t.visible,t.switches+' / '+t.adjacent,fmt(t.ious,3),fmt(t.baseline,3),fmt(t.vxerr,3)]);
+ }));
+$('history').innerHTML=table(['输入','有历史的空洞','超过 24 帧的占比','超过 24 帧的像素','关闭地图后输出变化 MAE'],
+ ['new_cross','new_multi','sim','road'].map(g=>{
+  const r=groups[g];return tr([groupNames[g],pct(r.hist),fmt(r.old*100,3)+'%',r.old_count.toLocaleString('zh-CN'),fmt(r.map_change,3)]);
+ }));
+const percent=v=>v==null?'—':fmt(v*100,2)+'%';
+const auditLabel=s=>s==='test'?'第一批 · 调试':'第二批 · 复核';
+const pair=(r,k)=>percent(r.v4[k])+' → '+percent(r.v5[k]);
+$('auditTable').innerHTML=table(['V4 → V5','有车辆标记的片段','车辆内部命中 ↑','路面误报 ↓','底部误报 ↓'],
+ Object.entries(data.road.stats).map(([k,r])=>tr([auditLabel(k),data.checks.marked[k]+' / 12',pair(r,'hit'),pair(r,'road'),pair(r,'lower')],k==='confirm')));
+$('adaptation').innerHTML=table(['微调前 → 微调后','车辆内部命中 ↑','路面误报 ↓','底部误报 ↓'],
+ Object.entries(data.recheck.adaptation.stats).map(([k,r])=>tr([auditLabel(k),...['hit','road','lower'].map(m=>percent(r.frozen[m])+' → '+percent(r.adapted[m]))],k==='confirm')));
+options(Object.fromEntries(data.road.rows.map(r=>[r.name,auditLabel(r.split)+' · '+r.name])),$('audit'));
+function audit(){
+ const r=data.road.rows.find(o=>o.name===$('audit').value);
+ $('auditLink').href=$('auditImg').src='media/'+r.name+'.png';
+ $('auditStats').textContent='车辆内部 '+pair(r,'hit')+'　路面误报 '+pair(r,'road');
+}
+$('audit').value='audit_09';$('audit').onchange=audit;audit();
+$('timing').innerHTML=table(['输入','计算 fps','含解码 fps','计算中位 ms','计算 P95 ms','计算超 50 ms'],
+ Object.values(B).map(r=>tr([r.trials[0].shape.slice(1,3).reverse().join(' × '),fmt(r.fps),fmt(r.with_decode_fps),fmt(r.median_ms),fmt(r.p95_ms),r.over50+' / '+r.trials.flatMap(x=>x.frame_ms).length])));
+const C=data.checks;
+$('checks').textContent='已核对 '+Object.keys(data.media).length+' 段、'+C.frames.toLocaleString('zh-CN')+' 帧。所有方案在 '+C.valid.toLocaleString('zh-CN')+' 个有效投影像素上保持一致。'+Object.keys(C.prefix).length+' 段截短重放的预测、编号、轨迹与历史年龄完全一致。两种尺寸的流式 RGB 在压缩前与离线结果逐像素一致。已解码验证 '+C.videos+' 个视频和 '+C.sprites+' 张预览图集。';
+</script></html>

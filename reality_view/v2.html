@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>高位视角实验 02 · FlashRender 遮挡补全</title>
+<style>
+:root{--ink:#143246;--dark:#102533;--weak:#536e79;--green:#007665;--border:#d8e5e6;--paper:#fff;--tint:#edf6f3;--rust:#964214}
+*{box-sizing:border-box}body{margin:auto;background:#f7faf9;color:var(--ink);font:16px/1.72 system-ui,"Noto Sans CJK SC",sans-serif;overflow-wrap:anywhere}main,header,footer{max-width:1190px;margin:auto;padding:30px 28px}header{padding-bottom:8px}main{padding-top:0}
+nav,.links,.tools,.controls,.menu,.legend{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}nav{justify-content:space-between;padding:0 0 10px;border-bottom:1px solid var(--border);font-size:14px}.brand,small,.kicker,.num,table{font-variant-numeric:tabular-nums}
+.brand,.kicker{font:600 13px/1.65 monospace;letter-spacing:.06em;color:var(--green)}h1{font-size:clamp(26px,4.5vw,42px);line-height:1.32;margin:25px 0 9px;letter-spacing:-.04em}h2{font-size:23px;line-height:1.38;margin:40px 0 12px}h3{margin:22px 0 7px}p{margin:7px 0 13px}a{color:var(--green);text-underline-offset:4px}small,.note,figcaption,.links,details,.legend{font-size:14px;color:var(--weak)}b{color:var(--green)}
+.top{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}.top div{min-width:0;border-top:2px solid #90b6ae;padding:9px 0}.top strong{display:block;font-size:clamp(19px,2.35vw,27px);letter-spacing:-.035em;line-height:1.4}
+.panel{background:white;padding:17px 20px;border:1px solid var(--border);border-radius:13px}.tools{justify-content:space-between;margin-bottom:12px}.controls{padding:14px 0 11px;flex-wrap:nowrap}button,select{font:inherit;color:inherit;background:#fff;border:1px solid #b6cdd2;border-radius:6px;padding:7px 11px;cursor:pointer;max-width:100%}button:hover,select:hover{background:var(--tint)}label{font-size:14px}input[type=range]{accent-color:var(--green);flex:1;min-width:40px;cursor:pointer}#play{background:var(--dark);color:#fff;min-width:70px}#readout{font-size:14px;font-variant-numeric:tabular-nums}
+.gallery{display:grid;grid-template-columns:1fr 1fr;gap:11px 14px}figure{margin:0;min-width:0}figcaption{padding:0 0 4px}canvas{width:100%;height:auto;display:block;background:#122c39;border-radius:6px}.tag{padding:2px 6px;font-size:11px;border:1px solid #b6d5cf;background:#e9f7f3;color:#086453;border-radius:4px}
+.conclusion{font-size:16px;padding:14px 18px;background:var(--tint);border-left:4px solid var(--green);margin:12px 0}.warn{border-color:#b15826;background:#fff3e7;color:#653915}.scroll{overflow:auto;margin:13px 0}table{width:100%;font-size:14px;white-space:nowrap;text-align:right;background:#fff;border-collapse:collapse}td,th{padding:9px 12px;border-bottom:1px solid var(--border)}th{font-weight:600;background:#eaf1f1;color:#365865}td:first-child,th:first-child{position:sticky;left:0;background:inherit;text-align:left}tr{background:white}tr.selected{background:#def1eb}thead tr{background:#eaf1f1}td button{padding:0;border:0;border-radius:0;background:none;color:var(--green);text-decoration:underline;text-underline-offset:3px}tr:hover td{background:#eef7f5}svg{display:block;width:100%;min-width:600px}details{margin:12px 0}summary{color:var(--green);cursor:pointer;font-weight:600}.menu{padding:9px 0}.menu button{font-size:14px;padding:4px 10px}.legend span:before{content:" ";background:var(--green);display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}.legend .raw:before{background:#9b4719}.diagram{display:flex;gap:8px;align-items:stretch;padding:12px 0}.diagram section{width:25%;border-radius:8px;padding:14px 15px;background:#e8f1f3;font-size:14px}.diagram b{display:block;margin-bottom:8px}footer{border-top:1px solid var(--border);padding-top:18px;line-height:2.2}
+@media(max-width:700px){main,header,footer{padding:16px 13px}main{padding-top:0}header{padding-bottom:0}.top{grid-template-columns:1fr 1fr;gap:7px 12px}.top small{font-size:12px}body{font-size:15px}.panel{padding:12px 9px}.gallery{gap:8px 5px}figcaption{font-size:12px}h2{font-size:21px}.controls{gap:8px}#readout{font-size:12px}#play{padding:4px;min-width:50px}.tools label{display:flex;align-items:center;gap:6px;font-size:13px}.diagram{flex-wrap:wrap}.diagram section{flex:1 0 46%;padding:10px}.conclusion{padding:11px 12px;font-size:14px}td,th{padding:7px}.links{gap:5px 11px}.brand{font-size:11px}}
+</style>
+</head>
+<body>
+<header>
+<nav><span class="brand">FLASHRENDER　/　实验 02</span><div class="links"><a href="#viewer">逐帧对照</a><a href="#sim">合成测试</a><a href="#long">长视频</a><a href="#train">训练</a></div></nav>
+<h1>上移 1.5 米，保留可见细节</h1>
+<p>相机相对前视光心向上平移 1.5 米、俯视 10°，随车运动。用实拍道路观察画面，用同一时刻的仿真双机位检验补出的像素。</p>
+<div class="top num"><div><small>合成空洞 MAE ↓</small><strong id="m0"></strong></div><div><small>几何遮挡区 MAE ↓</small><strong id="m1"></strong></div><div><small>合成整帧边缘 F1 ↑</small><strong id="m2"></strong></div><div><small>匹配目标机位 ↑</small><strong id="m3"></strong></div></div>
+<p class="note">上方数值均比较上一轮融合方案与本轮学习补全，使用相同的 16 组新合成测试数据。MAE 按 0 至 255 计算。机位由灰度相关性近似匹配。</p>
+</header>
+<main>
+<div class="panel" id="viewer">
+<div class="tools"><label>场景　<select id="scene"></select></label>
+<label>左下画面　<select id="method"></select></label><button id="toggle">切换到合成真值</button></div>
+<div class="gallery">
+<figure><figcaption>①　前视输入</figcaption><canvas id="src" width="416" height="256" aria-label="前视输入"></canvas></figure>
+<figure><figcaption id="refText"></figcaption><canvas id="ref" width="416" height="256" aria-label="参考"></canvas></figure>
+<figure><figcaption id="baseText"></figcaption><canvas id="base" width="416" height="256" aria-label="可切换对照"></canvas></figure>
+<figure><figcaption>④　保留投影＋学习补全 <span class="tag">V2</span></figcaption><canvas id="result" width="416" height="256" aria-label="最终输出"></canvas></figure>
+</div>
+<div class="controls"><button id="play">播放</button><input id="frame" type="range" aria-label="选择帧" min="0" value="0" max="80"><output id="readout"></output><select id="fps" aria-label="播放速度"><option value="5">0.25×</option><option value="10" selected>0.5×</option><option value="20">1×</option></select></div>
+<div class="links"><a id="video">生成视频 · 20 fps</a><a id="side">四宫格慢放</a><span id="info"></span></div>
+<div class="menu"><button id="zone">显示补全区域</button><button id="jump">查看同场景末帧</button><button id="orig">查看模型原始输出</button></div>
+<p id="notes" class="note"></p>
+</div>
+<p class="conclusion warn">真实道路只有一台前视相机。灰色区域没有可核实的同步高位画面。保留下来的像素也可能受到深度、内参或车身姿态误差影响。所有视频仅用于离线研究。</p>
+<h2 id="sim">01　补全区域真的更接近目标了吗？</h2>
+<p class="conclusion" id="headline"></p>
+<div class="scroll"><table><thead><tr><th>设置</th><th>空洞 MAE ↓</th><th>遮挡 MAE ↓</th><th>二者交集 ↓</th><th>整帧 MAE ↓</th><th>SSIM ↑</th><th>边缘 F1 ↑</th><th>帧差误差 ↓</th><th>高度偏差 m ↓</th></tr></thead><tbody id="all"></tbody></table></div>
+<p class="note">空洞由 DepthPro2-S 的网格投影决定。遮挡区由独立仿真深度判定，将目标表面映回前视相机，若它在同一射线的可见表面之后则计入，排除画外与 80 米以外物体，边缘使用保守的深度检验。二者交集是模型能修改的遮挡区域。整帧指标包括投影有误但被强制保留的位置。</p>
+<p class="conclusion" id="contrib"></p>
+<div class="conclusion warn"><b>重点查看两处失败</b>　新行程中一辆深色皮卡横穿前方，补全后的车顶上方出现重复车身。合成场景 0008 的空洞平均误差下降，实际遮挡区误差反而上升。整体分数改善尚不足以说明物体轮廓恢复准确。
+<div class="menu"><button id="truck">查看皮卡重影</button><button id="bad">查看合成 0008</button></div></div>
+<details><summary>各组条件与统计方法</summary>
+<p>原始生成是上一轮第 84 步 GeometryAdapter 接入四步 FlashRender 的输出。上一轮融合在投影内保留前视颜色，在边缘用 4 像素过渡。直接填入只在空洞用原始生成。固定几何用无穷远和 2.95 米地面假设填空。预训练阶段使用几何候选。关闭生成条件沿用微调后的参数，但将该候选替换为固定几何并关闭标志位。</p>
+<p>16 个场景等权，每组 9 帧。按场景对 V2 减 V1 的差值做 10,000 次有放回重采样，报告第 2.5 与 97.5 百分位。SSIM 采用灰度 7 × 7 窗口。边缘 F1 使用平滑后 Canny 边缘与 5 × 5 邻域。帧差误差比较两段视频相邻帧 RGB 差值的绝对误差，不对运动做光流补偿。</p>
+<p>模板匹配沿用 65 种姿态，垂直位移 0 至 3 米、步长 0.25 米，俯角 0 至 20°、步长 5°。对每帧 104 × 64 灰度图去均值并归一化，取平均相关性最大的机位。该检查反映画面构图，无法替代独立的相机位姿测量。</p>
+</details>
+<h3>按场景查看</h3>
+<div class="scroll"><table><thead><tr><th>点选片段</th><th>光照</th><th>空洞占比</th><th>V1 空洞 MAE</th><th>V2 空洞 MAE</th><th>V2 遮挡 MAE</th><th>V1 最近机位</th><th>V2 最近机位</th></tr></thead><tbody id="scenes"></tbody></table></div>
+<h2 id="long">02　从 9 帧扩展到 81 帧</h2>
+<p>17、33、81 帧分别从同一起点独立生成。FlashRender 每次处理完整窗口，补全网络分块时保留一帧上下文。81 帧以 20 fps 记录，首尾相距 4 秒。下面两个仿真序列均未参与训练。</p>
+<div class="scroll"><table><thead><tr><th>点选片段</th><th>V1 空洞 MAE</th><th>V2 空洞 MAE</th><th>V1 遮挡 MAE</th><th>V2 遮挡 MAE</th><th>V1 帧差误差</th><th>V2 帧差误差</th></tr></thead><tbody id="longSim"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>片段</th><th>V2 前 9 帧<br>空洞 MAE</th><th>V2 后 9 帧<br>空洞 MAE</th><th>V2 最差帧<br>空洞 MAE</th><th>对 81 帧相同前缀的差值<br>V1 → V2</th></tr></thead><tbody id="drift"></tbody></table></div>
+<p class="note">首尾变化也受场景内容影响。另将 17、33 帧输出与同一片段 81 帧输出的相同部分对齐，只比较投影空洞的 RGB 绝对差。测试种子相同，噪声形状与上下文长度一起变化。差值越小代表对窗口长度越不敏感。真实视频无高位真值，用横线标记无法计算的误差。</p>
+<h3>实际行程和遮挡恢复测试</h3>
+<p>在真实道路已有投影的位置，再遮住一部分 RGB 供补全网络恢复。源相机与 FlashRender 条件保持不变。分数只反映人工遮挡下恢复已有投影的能力，真实空洞没有真值。新行程独立于第一轮全部行程，其他三段沿用前一轮测试素材。</p>
+<div class="scroll"><table><thead><tr><th>点选片段</th><th>覆盖率</th><th>遮住像素 MAE<br>原始生成</th><th>固定几何</th><th>学习补全</th><th>空洞帧差<br>上一轮</th><th>空洞帧差<br>本轮</th><th>四步生成 s</th><th>补全 s</th></tr></thead><tbody id="real"></tbody></table></div>
+<p class="note">空洞帧差只在连续两帧都缺少投影的相同像素上统计变化量。较低的值也可能源自模糊或运动较少，不能据此判断视频更准确。耗时为 GB10 上的单次测量，部分任务并发运行。四步生成含 VAE、文本、首帧和相机条件，不含提前提取的深度、加载权重和写盘。9 帧道路复用第 1 轮缓存。补全计时含数据传输。</p>
+<div class="conclusion" id="longConclusion"></div>
+<h2 id="train">03　哪些参数发生了变化？</h2>
+<div class="diagram">
+<section><b>前视 RGB</b>DepthPro2-S 提取深度和 4 层特征。几何投影得到有效掩码、RGB 与目标深度。</section>
+<section><b>冻结的生成器</b>GeometryAdapter 第 84 步权重＋FlashRender 四步采样，提供整段视频候选。</section>
+<section><b>可训练的补全网络</b>双帧 U-Net 融合 7 种候选颜色和几何信息，输出逐像素权重与 RGB 修正量。</section>
+<section><b>保留可见区</b>按掩码写入补全结果。投影有效处逐像素检查，编码为 MP4 前验证一致。</section>
+</div>
+<div class="legend"><span>阶段 A · 几何预训练</span><span class="raw">阶段 B · 加入生成候选</span></div>
+<div class="scroll"><svg viewBox="0 0 860 220" id="curve" role="img" aria-label="两个阶段的验证损失"></svg></div>
+<div class="scroll"><table><thead><tr><th>训练阶段</th><th>步数</th><th>验证损失</th><th>颜色</th><th>边缘</th><th>感知</th><th>时序</th></tr></thead><tbody id="history"></tbody></table></div>
+<p>共 1,032 组新合成双机位短窗。每组采用独立场景种子，1,000 组用于训练，16 组验证，16 组测试。增加了光照、街道设施、厢式车与移动遮挡，仍属于简化三维街景。阶段 A 另外使用 32 个旧训练行程各两次，阶段 B 使用其中 16 个以及 64 组合成训练片段，训练 4 轮。道路原始空洞没有训练标签。</p>
+<p>只训练 280,002 个参数。总损失为颜色绝对误差，加上 0.40 倍边缘误差、0.22 倍感知误差和 0.25 倍相邻帧变化误差。感知损失取冻结的 DepthPro2-S 空间编码器第 2、4 块特征的余弦距离。各阶段以相应输入配置验证，单独选择最低验证损失，未使用测试集选权重。</p>
+<footer class="links"><a href="render.safetensors">补全权重</a><a href="render_best.pt">完整检查点</a><a href="metrics.csv">逐片段指标</a><a href="metrics.json">全部测量</a><a href="../../pairs.json">配对清单</a><a href="../../../../reality_view/V2.md">复跑说明</a><a href="../../../mid/mid_v1/index.html">第一轮实验</a></footer>
+</main>
+<script type="application/json" id="dataset">@@DATA@@</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), data=JSON.parse($('dataset').textContent);
+const {cases,totals,changes,history:logs}=data;
+const scene=$('scene'),method=$('method'),slider=$('frame');
+const fmt=(n,k=2)=>n==null?'—':Number(n).toFixed(k);
+const percent=n=>fmt(100*n,1)+'%',put=(k,v)=>{$(k).textContent=v};
+const names={city:'城市',city832:'城市高清',fresh:'新行程',night:'夜间',highway:'高速',sim50504:'仿真日间',sim50507:'仿真傍晚'};
+const lights={day:'日间',sunset:'日落',overcast:'阴天',evening:'傍晚'};
+const variants={v1:'上一轮融合',raw:'原始生成',analytic:'固定几何',zones:'覆盖与遮挡示意',projection:'源帧投影',warm:'几何预训练',ablated:'微调后关闭生成条件',v2:'学习补全',hard:'直接填入原始生成'};
+const short=Object.keys(cases).filter(n=>n.startsWith('avenue_'));
+const rest=Object.keys(cases).filter(n=>!short.includes(n));
+function label(n){
+ const v=cases[n].meta;
+ return (names[v.id]||'合成 '+v.id.slice(-4))+' · '+v.frames+' 帧'
+}
+function row(id,values,bold=false){
+ let tr=$(id).insertRow();tr.classList.toggle('selected',bold);
+ for(const v of values){const cell=tr.insertCell();if(v instanceof Node)cell.append(v);else cell.textContent=v}
+}
+function jump(n){
+ let b=document.createElement('button');b.textContent=label(n);
+ b.onclick=()=>{scene.value=n;method.value='v1';changeScene();$('viewer').scrollIntoView()};return b
+}
+function pair(k,p=2){return fmt(totals.v1[k],p)+' → '+fmt(totals.v2[k],p)}
+put('m0',pair('hole'));put('m1',pair('occ'));put('m2',pair('edge_f1',3));
+put('m3',Math.round(16*totals.v1.exact)+'/16 → '+Math.round(16*totals.v2.exact)+'/16');
+const sequence=['city832_81','fresh_81','city_81','night_81','highway_81',...rest,...short];
+for(const n of new Set(sequence))scene.add(new Option(label(n),n));
+let panel=[],epoch=0,timer=null;
+const stop=()=>{clearInterval(timer);timer=null;put('play','播放')};
+function paint(){
+ const i=+slider.value,c=cases[scene.value];
+ const [cols,rows,w,h]=c.grid;
+ panel.forEach(([id,img])=>{
+   const canvas=$(id);
+   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+   canvas.getContext('2d').drawImage(img,i%cols*w,Math.floor(i/cols)*h,w,h,0,0,w,h)
+ });
+ put('readout',(i+1)+' / '+c.meta.frames+'　'+fmt(i/20)+' s')
+}
+async function load(){
+ stop();
+ const request=++epoch;
+ const n=scene.value,option=method.value,c=cases[n],synth=c.meta.domain==='sim';
+ $('viewer').dataset.ready='false';
+ put('refText',synth?'②　同步高位真值':'②　前视投影 · 灰色未知');
+ put('baseText','③　'+variants[option]);
+ $('video').href='media/'+n+'.mp4';$('side').href='media/'+n+'_compare.mp4';
+ put('info',c.meta.shape[2]+' × '+c.meta.shape[1]+'　覆盖 '+percent(c.meta.support));
+ let note=synth?'同一仿真时刻的两个相机。学习补全在无投影处的 MAE 为 '+fmt(c.stats.v2.hole)+'，上一轮为 '+fmt(c.stats.v1.hole)+'。':
+ '右下画面包含估计投影和生成补全。请检查车辆顶部、道路标线、树木与天空交界。右上图无法验证新显露表面的真实性。';
+ if(option==='zones')note='橙色表示没有有效投影的区域。'+(synth?'紫色表示用仿真深度检查到的遮挡区域，覆盖橙色显示。':'真实道路没有独立的遮挡标注。');
+ put('notes',note);
+ try{
+   const loaded=await Promise.all([['src','source'],['ref',synth?'target':'projection'],['base',option],['result','v2']].map(async ([id,k])=>{
+     const img=new Image();img.src='media/'+n+'_'+k+'.webp';await img.decode();return [id,img]
+   }));
+   if(epoch!==request)return;
+   panel=loaded;paint();$('viewer').dataset.ready='true';
+ }catch(e){if(epoch===request){put('notes','未能读取本地预览，请确认 media 目录与报告位于同一位置。');throw e}}
+}
+function changeScene(){
+ const c=cases[scene.value],keep=method.value;
+ method.replaceChildren();
+ for(const k of Object.keys(variants))if(c.keys.includes(k)&&k!=='v2')method.add(new Option(variants[k],k));
+ method.value=c.keys.includes(keep)?keep:'v1';
+ put('toggle',c.meta.domain==='sim'?'切到城市道路':'切到合成真值');
+ slider.max=c.meta.frames-1;slider.value=Math.floor(c.meta.frames/2);
+ load()
+}
+scene.onchange=changeScene;method.onchange=load;
+$('toggle').onclick=()=>{scene.value=cases[scene.value].meta.domain==='sim'?'city832_81':short[0];changeScene()};
+slider.oninput=()=>{stop();paint()};
+function play(){
+ if(timer!==null)return stop();
+ if($('viewer').dataset.ready!=='true')return;
+ put('play','暂停');
+ timer=setInterval(()=>{slider.value=(+slider.value+1)%(+slider.max+1);paint()},1000/+$('fps').value)
+}
+$('play').onclick=play;$('fps').onchange=()=>{if(timer!==null){stop();play()}};
+$('jump').onclick=()=>{stop();slider.value=slider.max;paint()};
+$('orig').onclick=()=>{method.value='raw';load()};
+$('zone').onclick=()=>{method.value='zones';load()};
+function failed(n){scene.value=n;method.value='v1';changeScene();$('viewer').scrollIntoView()}
+$('truck').onclick=()=>failed('fresh_81');
+$('bad').onclick=()=>failed('avenue_0008_9');
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+const h=changes.hole;
+put('headline','在 '+h.wins+' / 16 组中，学习补全的空洞 MAE 更低。相对上一轮融合的场景平均差值为 '+fmt(h.diff)+'，场景重采样 95% 区间为 ['+h.interval.map(n=>fmt(n)).join(', ')+']。遮挡区误差下降的场景有 '+changes.occ.wins+' / 16 组。');
+put('contrib','同一套微调权重下，关闭生成条件的空洞 MAE 为 '+fmt(totals.ablated.hole)+'，开启后为 '+fmt(totals.v2.hole)+'。从未使用生成条件训练的版本为 '+fmt(totals.warm.hole)+'。这项对照同时切换候选和可用标志，不能把投影带来的改善归给生成器。');
+for(const v of ['raw','v1','hard','analytic','warm','ablated','v2']){
+ const m=totals[v];row('all',[variants[v],fmt(m.hole),fmt(m.occ),fmt(m.occ_hole),fmt(m.mae),fmt(m.ssim,3),fmt(m.edge_f1,3),fmt(m.delta_mae),fmt(m.height_err,3)],v==='v2')
+}
+const view=v=>'+'+fmt(v.height)+' m / '+v.angle+'°';
+for(const n of short){
+ const c=cases[n],{v1:a,v2:b}=c.stats;
+ row('scenes',[jump(n),lights[c.light],percent(1-c.meta.support),fmt(a.hole),fmt(b.hole),fmt(b.occ),view(a),view(b)])
+}
+for(const n of rest){
+ const c=cases[n],{v1:a,v2:b}=c.stats,m=c.meta;
+ if(m.domain==='sim')row('longSim',[jump(n),...[a.hole,b.hole,a.occ,b.occ,a.delta_mae,b.delta_mae].map(x=>fmt(x))]);
+ else row('real',[jump(n),percent(m.support),...[m.hidden.render,m.hidden.analytic,m.hidden.v2,a.change,b.change,m.render_s,m.decoder_s].map(x=>fmt(x))],n==='fresh_81')
+}
+const full=cases.city832_81.meta;
+for(const n of rest){
+ const c=cases[n],b=c.stats.v2,x=data.prefixes[n];
+ if(b.first9!=null||x)row('drift',[jump(n),fmt(b.first9),fmt(b.last9),fmt(b.worst_hole),x?fmt(x.v1)+' → '+fmt(x.v2):'—'])
+}
+put('longConclusion','城市 832 × 480 全窗四步生成用时 '+fmt(full.render_s,1)+' 秒，补全 '+fmt(full.decoder_s,1)+' 秒。按两项合计计算约 '+fmt(81/(full.render_s+full.decoder_s))+' 帧/秒。这里使用整段前视条件，视频文件按 20 fps 播放，尚未验证实时流式推理。');
+let marks='';
+const max=Math.ceil(Math.max(...Object.values(logs).flatMap(r=>r.val.map(p=>p.loss)))*100)/100;
+for(let i=0;i<=4;i++){
+ const py=177-144*i/4;
+ marks+='<path d="M54 '+py+'H840" stroke="#cfdfdf"/><text x="5" y="'+(py+4)+'">'+fmt(max*i/4,3)+'</text>'
+}
+Object.entries(logs).forEach(([stage,run],s)=>{
+ const color=s?'#9b4719':'#007665',off=68+405*s;
+ const path=run.val.map(v=>(off+v.step/run.steps*349)+','+(177-v.loss/max*144)).join(' ');
+ marks+='<polyline points="'+path+'" stroke="'+color+'" stroke-width="2.5" fill="none"/>';
+ const best=Math.min(...run.val.map(p=>p.loss));
+ for(const v of run.val){
+  const x=off+v.step/run.steps*349,y=177-v.loss/max*144;
+  marks+='<circle cx="'+x+'" cy="'+y+'" r="'+(v.loss===best?5:3.5)+'" fill="'+color+'"/><text x="'+x+'" y="200" text-anchor="middle">'+v.step+'</text>';
+  row('history',[s?'B · 微调':'A · 预训练',v.step,fmt(v.loss,5),...v.components.map(x=>fmt(x,5))],v.loss===best)
+ }
+});
+$('curve').innerHTML='<g font-size="13" fill="#365865">'+marks+'</g>';
+changeScene();
+</script>
+</body></html>

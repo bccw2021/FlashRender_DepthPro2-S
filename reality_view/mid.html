@@ -1,0 +1,153 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>高位跟车视角 · GeometryAdapter 实验记录</title>
+<style>
+:root{--ink:#162e39;--green:#006c5c;--dim:#506773;--line:#d9e4e7;--soft:#f1f6f6;--orange:#a74713}
+*{box-sizing:border-box}body{color:var(--ink);margin:auto;max-width:1120px;padding:36px 24px 60px;font:16px/1.75 system-ui,"Noto Sans CJK SC",sans-serif;overflow-wrap:anywhere}h1{font-size:clamp(27px,4vw,40px);letter-spacing:-.03em;margin:10px 0}h1,h2,h3{line-height:1.4}h2{margin:38px 0 12px;font-size:23px}p{margin:9px 0 16px}.tag,b,a{color:var(--green)}.tag{font:600 13px/1.6 monospace;letter-spacing:.08em}a{text-underline-offset:3px}.tiny,small,figcaption,.note{font-size:14px;line-height:1.7;color:var(--dim)}.tag,.num,table,output{font-variant-numeric:tabular-nums}
+.line,.toolbar,.legend{display:flex;align-items:center;gap:9px 17px;flex-wrap:wrap}.toolbar{justify-content:space-between;border-block:1px solid var(--line);padding:12px 0;background:white;margin:12px 0}.toolbar label{font-size:14px}select,button{font:inherit;padding:7px 10px;border:1px solid #bcced0;color:var(--ink);background:white;border-radius:6px;cursor:pointer;max-width:100%}button:hover{background:#e7f4f3}select{font-weight:600}.ctrl{display:flex;gap:12px;align-items:center;margin:14px 0}button#play{background:var(--ink);color:white}input{accent-color:var(--green);flex:1;min-width:45px;cursor:pointer}output{font-size:14px;white-space:nowrap}.gallery{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px}figure{margin:0;min-width:0}figcaption{margin:0 0 5px}img{width:100%;background:var(--soft);border-radius:6px;display:block}.group{border-top:1px solid var(--line);padding-top:10px}.box{background:#edf7f5;border-left:4px solid var(--green);padding:14px 20px;margin:15px 0}.alert{background:#fff6ec;border-color:var(--orange)}.scroll{overflow:auto;margin:14px 0}.linkrow{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}table{border-collapse:collapse;font-size:14px;white-space:nowrap;width:100%;text-align:right}td,th{padding:9px 11px;border-bottom:1px solid var(--line)}th{background:var(--soft);color:var(--dim)}td:first-child,th:first-child{text-align:left}td button{font-size:14px;color:var(--green);padding:0;border:0;text-decoration:underline;text-underline-offset:3px;background:none}tr.emph{background:#edf7f5}tr:hover{background:var(--soft)}.legend{font-size:14px;font-weight:600}.teal{color:var(--green)}.gold{color:var(--orange)}svg{display:block;width:100%;min-width:560px}code,pre{font:14px/1.6 monospace}pre{white-space:pre;overflow:auto;background:var(--ink);color:#eff8f7;padding:16px;border-radius:7px}details{margin:18px 0}summary{cursor:pointer;font-weight:600;color:var(--green)}.foot{border-top:1px solid var(--line);margin-top:35px;padding:18px 0}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:14px 0 22px}.metrics div{border-top:2px solid var(--line);padding-top:9px}.metrics b{display:block;font-size:25px;color:var(--ink)}.metrics small{font-size:13px}.warn{color:var(--orange)}
+@media(max-width:670px){body{padding:22px 13px;font-size:15px}.gallery{gap:8px 6px}h2{font-size:20px}.toolbar{gap:10px}figcaption{font-size:12px;line-height:1.4}.metrics{gap:8px}.metrics b{font-size:19px}.metrics small{font-size:12px}td,th{padding:7px}td:first-child,th:first-child{position:sticky;left:0;background:white}.ctrl{gap:6px}.ctrl output{font-size:12px}.box{padding:11px 13px}.links{font-size:13px}}
+</style></head>
+<body>
+<header class="tag">FLASHRENDER　/　GEOMETRY ADAPTER　·　GB10</header>
+<h1>上移 1.5 米，模型画对了吗？</h1>
+<p>相对原相机向上平移 <b>1.5 m</b>，向下俯视 <b>10°</b>，随车运动。同一段前视输入、同一套相机条件和随机噪声，比较原版 FlashRender 与接入 DepthPro2-S 后的结果。</p>
+<div class="metrics"><div><small>选用的验证检查点</small><b id="step"></b></div><div><small>合成测试集 · SSIM</small><b id="sim"></b></div><div><small>真实道路 · 掩码 MAE</small><b id="road"></b></div></div>
+<div class="box" id="takeaway"></div>
+<div class="toolbar" id="selector">
+<label>测试片段　<select id="case"></select></label>
+<label>右下画面　<select id="variant"><option value="adapted">训练后原始输出</option><option value="shifted">特征错位对照</option><option value="combined">投影与生成融合 · 后处理</option></select></label>
+<button id="switch">切换到合成场景</button></div>
+<div class="gallery">
+<figure><figcaption><b>①</b> 前视输入</figcaption><img id="source" alt="输入"></figure>
+<figure><figcaption><b>②</b> <span id="ref"></span></figcaption><img id="target" alt="配对目标"></figure>
+<figure><figcaption><b>③</b> 原版 FlashRender</figcaption><img id="base" alt="原版生成"></figure>
+<figure><figcaption><b>④</b> <span id="title"></span></figcaption><img id="out" alt="训练后生成或诊断对照"></figure>
+</div>
+<div class="ctrl"><button id="play">播放</button><input type="range" min="0" max="8" step="1" value="4" aria-label="帧" id="scrub"><output id="position"></output></div>
+<div class="linkrow tiny"><span>原视频 20 fps，预览按五分之一速度循环播放。</span><a id="open">查看当前片段对照 MP4</a><a id="merged">融合后处理 MP4</a></div>
+<p class="box alert" id="scope"></p>
+<div id="current"></div>
+<div class="line tiny"><a href="media/road_reel.mp4">城市、高速、夜间对照</a><a href="media/sim_reel.mp4">10 组合成测试对照</a><a href="metrics.csv">逐组指标</a><a href="metrics.json">全部测量数据</a></div>
+<h2 class="group">测试集结果</h2>
+<p>13 个测试场景均未参与参数更新或检查点选择。每组 9 帧，416 × 256，固定 seed 0 和 4 NFE。按场景等权平均。真实道路与模拟场景各自统计。</p>
+<div class="scroll"><table><thead><tr><th>样本与设置</th><th>RGB MAE ↓</th><th>PSNR ↑</th><th>SSIM ↑</th><th>边缘 F1 ↑</th><th>帧差误差 ↓</th><th>无投影区 MAE ↓</th><th>目标相关性 ↑</th></tr></thead><tbody id="overall"></tbody></table></div>
+<p class="note">合成部分采用同一时刻独立机位渲染，整帧都能计分。真实道路仅比较网格覆盖区，SSIM 还要求完整 7×7 窗口被覆盖。灰色区域没有同步高位真值。帧差误差为输出与目标各自相邻帧的 RGB 变化量之差取绝对值，在相邻帧共同有效区求平均。MAE 以 0 至 255 为尺度。无投影区由估计深度决定，与真实遮挡范围并不完全相同。</p>
+<h3>车道线和物体轮廓保留了多少？</h3>
+<div id="edges" class="box alert"></div>
+<p class="note">这是检查首批画面后加入的辅助诊断，没有用于挑选权重。对灰度图做 3 × 3 高斯平滑再提取 Canny 边缘，阈值 40 和 100。只保留完整 7 × 7 有效窗口的中心。预测边缘与参考边缘在 5 × 5 椭圆邻域内重合算命中，分别统计精确率、召回率与二者的调和平均 F1。它同时受清晰度和位置偏移影响，无法单独判定物体是否消失。</p>
+<p><b>错位对照</b>　保持 UV、深度、相机参数和输入视频不变，只将四层视觉特征在 26 列网格上水平循环平移 13 列。它用于检验输出对特征空间位置的敏感程度。两者差异很小时，不能把训练收益都归因于精确的空间对应。</p>
+<div class="box" id="ablation"></div>
+<h2>合成场景的机位检查</h2>
+<p>每个合成测试场景另外渲染 65 种机位，垂直偏移为 0 至 3 米，步长 0.25 米，俯角为 0°、5°、10°、15°、20°。把各帧灰度图缩小到 104 × 64 并归一化，计算 9 帧平均相关性，选最接近输出的已知机位。所有目标片段本身均能匹配回 +1.5 m / 10°。</p>
+<div class="scroll"><table class="num"><thead><tr><th>点选片段</th><th>原版最近机位</th><th>训练后最近机位</th><th>原版目标相关性</th><th>训练后目标相关性</th></tr></thead><tbody id="camera"></tbody></table></div>
+<p class="box" id="match"></p>
+<p class="note">最近模板是构图诊断。网络改变车辆外形、颜色或车道时也会影响匹配结果。不能据此声称真实道路相机精确移动了 1.5 米。</p>
+<h2>真实道路的三组结果</h2>
+<div class="scroll"><table><thead><tr><th>片段</th><th>覆盖率</th><th>原版 MAE</th><th>训练后 MAE</th><th>原版 SSIM</th><th>训练后 SSIM</th><th>错位 MAE</th></tr></thead><tbody id="roads"></tbody></table></div>
+<p class="note" id="highres"></p>
+<h2>补充对照 · 用前视投影保留细节</h2>
+<p>观察到模型输出变糊后，额外测试了一个后处理方法。将前视 RGB 按 DepthPro2-S 给出的 UV 投到目标机位，在覆盖区内部使用投影，边缘向内 4 像素内线性混合，832 宽的示例使用 8 像素。在无投影位置原样保留训练后输出。推理全程不读取高位目标。此方案仍可能出现深度错位、边界重影或颜色不连续。</p>
+<div class="line"><button id="viewMix">查看城市融合效果</button><button id="viewRaw">查看同片段模型原图</button></div>
+<div class="scroll"><table><thead><tr><th>10 组合成场景</th><th>MAE ↓</th><th>SSIM ↑</th><th>边缘 F1 ↑</th><th>高度偏差 m ↓</th><th>俯角偏差 ° ↓</th><th>命中目标机位</th></tr></thead><tbody id="mixResults"></tbody></table></div>
+<p class="note">融合画面与真实道路参考使用同一投影，直接对二者计分将人为抬高成绩。上表严格限于独立合成真值，未把融合画面计入前面的模型结果。</p>
+<h2>训练过程</h2>
+<div class="legend"><span class="teal">● 合成训练样本</span><span class="gold">● 真实道路训练样本</span><span>◆ 固定验证子集</span></div>
+<div class="scroll"><svg id="curve" viewBox="0 0 840 235" role="img" aria-label="潜空间均方误差随训练步数的变化"></svg></div>
+<div class="scroll"><table><thead><tr><th>训练步数</th><th>验证均值</th><th>合成 010</th><th>合成 011</th><th>道路 00</th><th>道路 01</th></tr></thead><tbody id="checkpoints"></tbody></table></div>
+<p class="tiny">训练点为单个窗口的未加权潜空间 MSE，随场景和噪声变化。每 28 步用预先指定的 2 组合成和 2 组道路样本评估。14 组验证数据中只用这 4 组选择训练后的最低验证误差，其余 10 组保留。灰色空洞用中性值填充供 VAE 编码，真实道路训练仅监督远离空洞的潜空间位置。VAE 感受野仍可能受空洞填充值影响。</p>
+<details open><summary>从配对图像到 263,428 个参数</summary>
+<ol>
+<li>构建 100 组程序化三维街道、39 组 comma2k19 真实道路。按模拟场景种子与真实行程隔离，训练、验证和测试各为 112、14、13 组。真实行程可能共享道路。合成场景为简化的直行街道，未覆盖复杂转弯和长尾情况。</li>
+<li>DepthPro2-S 只读取前视序列。使用第 2、5、8、11 层的 16 × 26 × 384 特征。依据预测深度在有效网格上重投影，得到目标到源的 UV 和目标 Z 深度。原相机局部坐标沿负 Y 移动 1.5 米，绕 X 轴旋转 −10°。</li>
+<li>GeometryAdapter 将四层特征加权，压缩至 128 维，按 UV 采样，拼接支撑率和逆深度。9 帧分为首帧、1–4、5–8 三组。经零初始化的输出投影，得到 1 × 1248 × 1536 的残差，仅加到 DiT 的目标半段。所有四步复用该残差。</li>
+<li>冻结 1,668,045,632 个 DiT 参数，缓存源帧 CLIP、固定英文文本 UMT5 和源与目标 VAE 潜变量。目标潜变量只参与损失。对四步采样全程反向传播，batch 1，AdamW 学习率 0.0015，梯度裁剪 1。合成损失权重 1，道路损失权重 0.5，残差均方正则系数 0.001。只更新适配器。</li>
+<li>实际测试从保存的检查点重新加载。基线完全关闭残差，保留相同镜头、文本、源视频、首帧条件与噪声。零初始化输出已在完整四步潜变量上逐元素核对。</li>
+</ol></details>
+<p class="box alert">当前结果仅用于离线研究。道路高位参考与网络几何条件来自同一套单目深度，存在共同误差。生成区域不能当作真实观测或车辆控制依据。</p>
+<footer class="foot line tiny"><a href="geometry_adapter.safetensors">适配器权重</a><a href="best.pt">最佳训练检查点</a><a href="history.jsonl">训练日志</a><a href="../pairs.json">配对清单</a><a href="../../../reality_view/MID.md">复跑方法</a><a href="../../../RealityView-Plan.html">原始方案</a></footer>
+<script type="application/json" id="stats">@@STATS@@</script>
+<script type="application/json" id="images">@@IMAGES@@</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),r=JSON.parse($('stats').textContent), imgs=JSON.parse($('images').textContent);
+const {sim,road}=r.summary, names=Object.keys(imgs), sims=names.filter(n=>n.startsWith('sim_')),roads=['city','highway','night'];
+const label={city:'城市',night:'夜间',highway:'高速',city832:'城市 · 832 × 480'};
+const nameOf=n=>label[n]||'合成街道 '+n.slice(-3);
+const fmt=(n,k=2)=>n==null?'—':n.toFixed(k), diff=(a,b,k=2)=>((b>a)?'+':'')+fmt(b-a,k);
+const pair=(s,key,k)=>fmt(s.base[key],k)+' → '+fmt(s.adapted[key],k);
+const ver={base:'原版',adapted:'训练后',shifted:'特征错位'};
+const put=(id,value)=>{$(id).textContent=value};
+const row=(id,cols,hot=false)=>{let tr=$(id).insertRow();tr.classList.toggle('emph',hot);
+    cols.forEach(v=>{const cell=tr.insertCell();if(typeof v==='object')cell.append(v);else cell.textContent=v})};
+const wins=group=>group.filter(n=>r.metrics[n].adapted.mae<r.metrics[n].base.mae).length;
+put('step','第 '+r.config.step+' 步');
+put('sim',pair(sim,'ssim',3));put('road',pair(road,'mae',1));
+const selector=$('case'),variant=$('variant'),slider=$('scrub');
+for(const n of [...roads,...names.filter(n=>n==='city832'),...sims])selector.add(new Option(nameOf(n),n));
+let timer=null;
+function pause(){clearInterval(timer);timer=null;put('play','播放')}
+function frame(){
+    let data=imgs[selector.value],i=+slider.value;
+    for(const id of ['source','base','target','out'])$(id).src=data[id==='out'?variant.value:id][i];
+    put('position',(i+1)+' / 9　'+fmt(i/20)+' s')
+}
+function show(){
+    const n=selector.value,data=imgs[n],s=r.metrics[n],synthetic=sims.includes(n);
+    if(!data.shifted&&variant.value==='shifted')variant.value='adapted';
+    variant.options[1].disabled=!data.shifted;
+    put('switch',synthetic?'切换到城市道路':'切换到合成场景');
+    put('title',variant.value==='shifted'?'训练后，特征错位':'FlashRender + GeometryAdapter');
+    put('ref',synthetic?'高位真值 · 合成':'重投影参考 · 灰色处未知');
+    put('scope',synthetic?'同一个三维场景在同一时刻从两个机位独立渲染。请对照车顶、地平线、车道线和近处遮挡边界。':
+        (n==='city832'?'额外的 832 × 480 推理示例，单独统计。':'')+'右上是前视视频重投影生成的伪标签。灰色区域缺少可比较像素，右下画面在这些位置的内容由模型补全，无法从当前数据确定真假。');
+    const v=variant.value;
+    if(v!=='combined')put('current',nameOf(n)+' · 原版 → '+ver[v]+'　MAE '+fmt(s.base.mae)+' → '+fmt(s[v].mae)+'　SSIM '+fmt(s.base.ssim,3)+' → '+fmt(s[v].ssim,3));
+    $('open').href='media/'+n+'.mp4';
+    put('open','原版与训练后对照 MP4');
+    $('merged').href='media/'+n+'_combined.mp4';
+    if(v==='combined'){
+        put('title','重投影 + 生成补全 · 后处理');
+        put('scope','融合结果含来自前视的重投影像素。无投影处使用训练后模型的原始预测，模型没有获得额外的真实观测。');
+        const m=r.combined.per_scene[n];
+        put('current',m?nameOf(n)+' · 融合后 MAE '+fmt(m.mae)+'　SSIM '+fmt(m.ssim,3):'真实道路采用与参考图相同的重投影，不为融合画面计算分数。')
+    }
+    frame()
+}
+selector.onchange=variant.onchange=show;
+$('switch').onclick=()=>{selector.value=sims.includes(selector.value)?'city':sims[0];show()};
+slider.oninput=()=>{pause();frame()};
+$('play').onclick=()=>{if(timer!==null)return pause();put('play','暂停');timer=setInterval(()=>{slider.value=(+slider.value+1)%9;frame()},250)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+function jump(n){
+    const button=document.createElement('button');button.textContent=nameOf(n);
+    button.onclick=()=>{pause();selector.value=n;variant.value='adapted';show();$('selector').scrollIntoView()};return button
+}
+for(const [t,s] of [['合成',sim],['道路',road]]){
+  for(const v in ver){let m=s[v];row('overall',[t+' · '+ver[v],fmt(m.mae),fmt(m.psnr),fmt(m.ssim,3),fmt(m.edge_f1,3),fmt(m.delta_mae),fmt(m.unknown_mae),fmt(m.target_corr,3)],v==='adapted')}
+}
+put('edges','合成边缘召回率 '+pair(sim,'edge_recall',3)+'，道路边缘召回率 '+pair(road,'edge_recall',3)+'。真实道路的平均有效像素占比为 '+fmt(100*road.adapted.support,1)+'%。请特别对照城市路口的白色箭头、左侧银色轿车和背景建筑。降低整体误差可能伴随边缘变糊。');
+put('ablation','将特征错位后，相对正常接入的 MAE 变化为合成 '+diff(sim.adapted.mae,sim.shifted.mae)+'，道路 '+diff(road.adapted.mae,road.shifted.mae)+'。正值表示错位后误差增大。该对照保留了深度、覆盖率及适配器偏置，无法单独确定各部分的贡献。');
+const cam=m=>'+'+fmt(m.height)+' m / '+m.angle+'°';
+const exact=v=>sims.filter(n=>{let m=r.metrics[n][v];return m.height===1.5&&m.angle===10}).length;
+for(const n of sims){let {base:b,adapted:a}=r.metrics[n];row('camera',[jump(n),cam(b),cam(a),fmt(b.target_corr,3),fmt(a.target_corr,3)])}
+put('takeaway','最近构图同时匹配 +1.5 m 和 10° 的场景为 '+exact('adapted')+' / 10。训练后，'+wins(sims)+' / 10 组合成场景的整帧 MAE 下降，'+wins(roads)+' / 3 组道路的投影区 MAE 下降。道路边缘 F1 从 '+fmt(road.base.edge_f1,3)+' 变为 '+fmt(road.adapted.edge_f1,3)+'。城市画面中路面箭头和车辆边缘明显模糊。真实道路缺少同步高位真值。');
+for(const [title,m] of [['模型直接输出',sim.adapted],['投影与生成融合',r.combined.sim]])row('mixResults',[title,fmt(m.mae),fmt(m.ssim,3),fmt(m.edge_f1,3),fmt(m.height_abs_err,3),fmt(m.pitch_abs_err,1),(m===sim.adapted?exact('adapted'):Object.values(r.combined.per_scene).filter(c=>c.height===1.5&&c.angle===10).length)+' / 10']);
+function choose(v){pause();variant.value=v;show();$('selector').scrollIntoView()}
+$('viewMix').onclick=()=>{selector.value=imgs.city832?'city832':'city';choose('combined')};
+$('viewRaw').onclick=()=>choose('adapted');
+put('match','与目标机位完全匹配的场景从 '+exact('base')+' / 10 变为 '+exact('adapted')+' / 10。最近模板的平均绝对高度偏差为 '+pair(sim,'height_abs_err',3)+' 米，俯角偏差为 '+pair(sim,'pitch_abs_err',1)+'°。');
+for(const n of roads){let {base:b,adapted:a,shifted:w}=r.metrics[n];row('roads',[jump(n),fmt(100*b.support,1)+'%',fmt(b.mae),fmt(a.mae),fmt(b.ssim,3),fmt(a.ssim,3),fmt(w.mae)])}
+if(imgs.city832){row('roads',[jump('city832'),fmt(100*r.full.base.support,1)+'%',fmt(r.full.base.mae),fmt(r.full.adapted.mae),fmt(r.full.base.ssim,3),fmt(r.full.adapted.ssim,3),'—']);
+  put('highres','此例的边缘 F1 为 '+pair(r.full,'edge_f1',3)+'。额外的城市样本通过完整推理接口生成，与低分辨率城市样本来自同一记录。分辨率、裁剪和编码管线有差异，仅在该行内比较，未并入上表均值。')}
+const val=r.history.filter(t=>t.event==='val'),train=r.history.filter(t=>t.event==='train');
+for(const t of val)row('checkpoints',[t.step,fmt(t.mean,4),...['sim_010','sim_011','road_00','road_01'].map(k=>fmt(t.examples[k],4))],t.step===r.config.step);
+const xmax=train.at(-1).step,ymax=Math.ceil(Math.max(...train.map(t=>t.mse),...val.map(t=>t.mean))*10)/10;
+const x=i=>50+753*i/xmax,y=v=>200-v/ymax*182;
+let chart='';
+for(let j=0;j<=5;j++){const v=ymax*j/5;chart+='<path stroke="#d9e4e7" d="M50 '+y(v)+'H803"/><text x="6" y="'+(y(v)+5)+'">'+fmt(v)+'</text>'}
+for(const t of train)chart+='<circle r="3.3" fill="'+(t.domain==='sim'?'#006c5c':'#a74713')+'" opacity=".66" cx="'+x(t.step)+'" cy="'+y(t.mse)+'"><title>'+t.id+' · '+t.step+' · '+fmt(t.mse,4)+'</title></circle>';
+chart+='<polyline fill="none" stroke="#162e39" stroke-width="2.3" points="'+val.map(t=>x(t.step)+','+y(t.mean)).join(' ')+'"/>';
+for(const t of val)chart+='<text text-anchor="middle" x="'+x(t.step)+'" y="224">'+t.step+'</text><rect x="-5" y="-5" width="10" height="10" transform="translate('+x(t.step)+' '+y(t.mean)+') rotate(45)"><title>'+fmt(t.mean,4)+'</title></rect>';
+$('curve').innerHTML='<g fill="#162e39" font-size="14">'+chart+'</g>';
+show();
+</script></body></html>

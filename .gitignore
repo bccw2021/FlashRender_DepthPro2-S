@@ -10,3 +10,9 @@ result*/
 vis*
 logs
 slurm*
+.venv/
+models/blip/
+models/checkpoints/
+vipe/build/
+models/torch/
+models/hf/

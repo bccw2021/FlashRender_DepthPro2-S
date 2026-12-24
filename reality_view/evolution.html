@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从 FlashRender 到 Reality View · 11 轮模型演进</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#172e38;background:#f6f5f0;font:16px/1.75 system-ui,"Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+header{color:#f6f8f5;background:#142f36;border-bottom:5px solid #399b85}header>div,main{width:min(1160px,95%);margin:auto;padding:28px 20px}
+header>div{padding-bottom:36px}nav,.row,.between{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}nav,.between{justify-content:space-between}
+a{color:#09685c;text-underline-offset:4px}header a{color:#b1ead3}nav,small,.sub,figcaption{font-size:14px}nav strong{letter-spacing:.13em}
+h1,h2,h3,p,figure{margin:0}h1{font-size:clamp(27px,4.1vw,47px);line-height:1.3;margin:35px 0 14px;letter-spacing:-.03em}
+header p{max-width:920px;color:#d3e6e5}h2{font-size:clamp(22px,3vw,30px);line-height:1.35;margin-bottom:10px}h3{font-size:18px}
+section{margin:0 0 38px;scroll-margin-top:16px}.eyebrow{font-weight:650;font-size:13px;color:#0b7161;letter-spacing:.1em;margin-bottom:7px}
+.duo,.frames{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.duo{margin:16px 0}.path{--ink:#83470e;--wash:#fcf3e4;background:white;border-top:4px solid var(--ink);padding:18px;border-radius:8px}
+.path:nth-child(2){--ink:#04675b;--wash:#e4f4eb}.path h3{color:var(--ink)}.step{background:var(--wash);padding:9px 10px;text-align:center;border-radius:6px;line-height:1.5}
+.step b{display:block;font-weight:650}.step span,small,.sub{display:block;color:#506163;font-size:14px}
+.flow{display:grid;gap:0;margin:14px 0}.arrow{text-align:center;color:var(--ink);font-weight:700;line-height:1.4}
+.note{background:#e3f1ec;border-left:3px solid #218471;color:#1b4940;padding:13px 16px;border-radius:0 6px 6px 0;margin:14px 0}
+.note.warm{background:#fcefdc;border-color:#b56618;color:#754319}.timeline{display:grid;margin-top:14px;grid-template-columns:54px 1fr}
+.phase{grid-column:1/-1;margin:12px 0 0;background:#213d42;color:#f9f8f2;padding:8px 15px;border-radius:7px}
+.phase i{color:#97dbbf;font-style:normal;margin-right:15px}
+.index{padding-top:16px;text-align:center;color:#096e60;font-weight:700;font-size:17px}
+.entry{display:grid;grid-template-columns:minmax(150px,1fr) 2.2fr;gap:15px;padding:15px 8px 15px 14px;border-left:1px solid #c6d6d3;border-bottom:1px solid #c6d6d3}
+.entry h3{font-size:16px}.entry p{font-size:15px}.entry a{font-size:13px}.entry .why{color:#506163;font-size:14px}
+.viewer{margin:16px 0;background:#fff;border:1px solid #cedbd8;border-radius:12px;padding:18px}
+select,button{max-width:100%;border:1px solid #c4d5d4;color:#193839;border-radius:6px;background:white;padding:7px 11px;font:inherit;font-size:14px;cursor:pointer}
+button:hover,button:focus-visible{border-color:#127366;color:#04675b}input{flex:1;min-width:85px;accent-color:#148572}#clock{font-size:14px}
+.frames{margin:12px 0}figure{min-width:0}canvas{display:block;width:100%;aspect-ratio:416/256;border-radius:6px;background:#e7ecea}
+figcaption{display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:5px}
+#pending{font-size:14px;color:#85571b}#pending:empty{display:none}.scroll{overflow-x:auto}
+table{min-width:100%;text-align:right;white-space:nowrap;border-collapse:collapse;font-size:14px;margin:10px 0}
+th,td{border-bottom:1px solid #d5dfdb;padding:8px 11px}th{color:#375553;background:#edf1ee}th:first-child,td:first-child{text-align:left}
+.best{color:#046658;font-weight:700;background:#d9efe5}.sub{margin-top:8px}
+details{padding:10px 0;border-top:1px solid #ccd8d7}summary{cursor:pointer;font-weight:600}
+code{overflow-wrap:anywhere}footer{color:#4d6263;font-size:14px;padding-bottom:18px}
+@media(max-width:730px){header>div,main{padding:19px 5px}.duo,.entry{grid-template-columns:1fr}.entry{gap:6px;padding:12px}.timeline{grid-template-columns:39px 1fr}
+.entry h3{display:inline;margin-right:7px}.entry .why{margin-top:4px}.frames{gap:8px}.row{gap:7px}#scene{max-width:100%}.viewer{padding:10px}
+select,button{padding:6px;font-size:13px}figcaption{font-size:12px}.frames select{width:100%}#frame{flex-basis:100%}#clock{min-width:94px}.frames figcaption{display:grid;min-height:22px}.frames figure:nth-child(n+3) figcaption{min-height:60px}}
+</style>
+</head><body>
+<header><div>
+<nav><strong>REALITY VIEW　/　V1–V11</strong><span class="row"><a href="#models">架构差异</a><a href="#history">十一轮改动</a><a href="#measure">同帧对照</a><a href="#inherit">权重来源</a></span></nav>
+<h1>从生成整段视频到逐帧重建高位视角</h1>
+<p>同一个任务有两条技术路线。最初用 FlashRender 生成目标机位的视频，后来用真实图像投影确定像素位置，再让小网络处理遮挡和融合。V3 把生成器移出在线推理，V4 开始独立训练当前这条分支。</p>
+</div></header>
+<main>
+<section id="models">
+<div class="eyebrow">01　架构差异</div>
+<h2>相机上移以后，一块新出现的车顶从哪里来？</h2>
+<p>原版 FlashRender 从视频上下文和目标相机轨迹推断外观。V11 会先检查当前相机和过去的画面能看到哪些表面，再对齐同一辆车的历史观测。如果没有额外观测，末端网络会保留前视分支给出的估计。</p>
+<div class="duo">
+<div class="path"><h3>FlashRender · Stage 3</h3>
+<small>按轨迹重拍视频，使用 Wan 系列视频生成模型</small>
+<div class="flow">
+<div class="step"><b>源视频 + 目标相机轨迹</b><span>默认入口用 ViPE 估计源位姿，BLIP-2 描述中间帧</span></div>
+<div class="arrow">↓</div>
+<div class="step"><b>Wan VAE · UMT5-XXL · CLIP</b><span>源视频潜变量、文本条件与首帧图像条件</span></div>
+<div class="arrow">＋</div>
+<div class="step"><b>源与目标 Plücker 射线 + 相对位姿</b><span>镜头运动通过射线和相对位姿编码进入注意力模块</span></div>
+<div class="arrow">↓</div>
+<div class="step"><b>源视频与目标噪声联合进入 DiT</b><span>整窗建模，Stage 3 默认执行 4 次流映射更新</span></div>
+<div class="arrow">↓</div>
+<div class="step"><b>Wan VAE 解码整段目标视频</b><span>本地默认配置 832 × 480，可更换目标轨迹</span></div>
+</div>
+<p class="sub">原版训练依次采用流匹配、MeanFlow 和在线策略蒸馏。这里复用了公开的 Stage 3 权重。<a href="../inference.py">推理入口</a> · <a href="../diffsynth/pipelines/wan_video_new.py">DiT 与采样</a></p>
+</div>
+<div class="path"><h3>Reality View · V11</h3>
+<small>面向固定高位相机的流式几何投影与神经渲染</small>
+<div class="flow">
+<div class="step"><b>左前、前视、右前 RGB + 内参、位姿、时间</b><span>主相机时间递增，只用当前与过去的观测</span></div>
+<div class="arrow">↓</div>
+<div class="step"><b>DepthPro2-S · ViT-S/16 + DPT</b><span>三路共享权重、独立缓存。输出米制深度图</span></div>
+<div class="arrow">↙　　　↘</div>
+<div class="step"><b>前视分层重建与侧视融合　｜　车辆与历史投影</b><span>左支输出底图、融合图、掩码，右支输出车辆及背景记忆</span></div>
+<div class="arrow">↘　　　↙</div>
+<div class="step"><b>V10 时序融合 + V11 细节网络</b><span>当前和上一帧各 16 通道，加 12 通道差值构成融合输入</span></div>
+<div class="arrow">↓</div>
+<div class="step"><b>逐帧输出高位 RGB、支持掩码、ID 和轨迹</b><span>416 × 256，相对前视光心上移 1.5 米、下俯 10°</span></div>
+</div>
+<p class="sub">深度校正器在训练时使用 LiDAR，回放时不需要 LiDAR。V11 也不运行生成采样、文本编码或 ViPE。<a href="../reality_view/v11_replay.py">流式入口</a> · <a href="../reality_view/v9_fast.py">执行顺序</a></p>
+</div>
+</div>
+<div class="note"><b>两个适配器承担不同任务。</b> V1 的 <a href="../reality_view/adapter.py">GeometryAdapter</a> 把 DepthPro2-S 四层特征对齐到目标图像，在 DiT 的 patchify 之后给目标 token 叠加 1,536 维残差。V11 仍在运行的 <a href="../reality_view/v6_engine.py">GeometryAdapter6</a> 是独立的卷积网络。它把 44 通道输入变成 16 个深度、前景与颜色控制量，再分层合成 RGB。两者不共享权重。</div>
+<details><summary>我们从 FlashRender 学到了什么？</summary>
+<p>第一，分开表示原始视角和目标视角。第二，用相机几何控制视角变化。第三，让源视频提供外观和时间信息。V1、V2 直接继承原管线，V3 借用教师输出监督，之后这些思路由内外参、点云投影、三维记忆和卷积融合实现。车辆聚类、LiDAR 校正、分层记忆和遮挡筛选属于本项目后续实现。</p>
+<p>本地 comma2k19 城市转镜头消融中，目标约右转 19.88°。完整输出由 ViPE 估计为 20.17°，关闭相对位姿后为 4.93°，关闭射线条件后为 0.065°。它说明相机条件能影响这一段的转向，垂直平移的精度仍需单独评估。<a href="../FlashRender-Ablation.html">原始消融报告</a></p></details>
+</section>
+<section id="history">
+<div class="eyebrow">02　逐轮复盘</div>
+<h2>每一次改动针对什么失败现象？</h2>
+<p class="sub">以下采用各轮当时的对照和统计方式。点击版本号可回看完整实验。跨轮的统一计分另见下方。</p>
+<div id="timeline" class="timeline"></div>
+</section>
+<section id="measure">
+<div class="eyebrow">03　重新计分 · 104 段模拟序列</div>
+<h2>在同一帧上看不同版本的取舍</h2>
+<p>早期 16 段街景能对照 V1–V6。后期三组共 88 段，能对照 V6–V11。两批数据的场景难度不同，V6 在两组各有自己的分数。</p>
+<div class="viewer" id="viewer">
+<div class="between">
+<select id="group" aria-label="对照组">
+<option value="street">V1–V6 · 早期街景</option><option value="test">V6–V11 · 模拟首测</option>
+<option value="confirm">V6–V11 · 模拟复核</option><option value="long">V6–V11 · 交叉车流</option></select>
+<select id="scene" aria-label="场景"></select>
+</div>
+<div class="frames">
+<figure><figcaption>前视输入</figcaption><canvas aria-label="前视输入" width="416" height="256"></canvas></figure>
+<figure><figcaption>模拟高位真值</figcaption><canvas aria-label="高位真值" width="416" height="256"></canvas></figure>
+<figure><figcaption><select id="a" aria-label="对照版本 A"></select><span id="sa"></span></figcaption><canvas width="416" height="256" aria-label="对照 A"></canvas></figure>
+<figure><figcaption><select id="b" aria-label="对照版本 B"></select><span id="sb"></span></figcaption><canvas width="416" height="256" aria-label="对照 B"></canvas></figure>
+</div>
+<div class="row"><button id="play">播放</button><button id="prev" aria-label="上一帧">‹</button><button id="next" aria-label="下一帧">›</button><input type="range" id="frame" min="0" max="8" value="4" aria-label="帧位置"><output id="clock"></output></div>
+<small id="pending" role="status"></small>
+<small>预览按四分之一速播放。图旁为所选整段的空洞 MAE。显示使用原有压缩预览，打分来自保存的无损数组。</small>
+</div>
+<h3 id="total"></h3>
+<div class="scroll" id="scores"></div>
+<small>各列均为 0–255 色阶上的平均绝对误差，越低越好。绿色标记该组最小值。每组按有效像素和通道汇总。前几轮原报告对片段等权，数值会有小幅差异。</small>
+<div class="note" id="takeaway"></div>
+<h3>为什么换了车辆网络，画面变化依然很小？</h3>
+<p>V11 的三相机和历史融合只允许修改同时满足两个条件的位置。它必须落在原始前视投影的空洞内，还必须有侧视或历史观测支持。其余位置逐像素保留 V6 底图。投影一旦把错误的车顶判定为已经可见，后面的融合和细节网络就无法纠正这个像素。</p>
+<div class="scroll" id="gate"></div>
+<small>按全图像素计数。保留区误差占比等于该区 RGB 绝对误差之和除以全图绝对误差之和。最后一列是两个版本间像素值的平均绝对差，单位为 0–255 色阶。保留区可能同时包含深度、遮挡和颜色错误，以上统计不能单独识别成因。</small>
+<details><summary>计分规则和复核范围</summary>
+<p>每段共享一个高位 RGB 真值和原始单前视投影空洞掩码。车身是模拟插入车辆与空洞的交集。驶离区取前三帧曾有车辆而当前没有车辆的空洞。帧差误差比较相邻两帧的预测变化与真值变化，使用这两帧空洞的并集。</p>
+<p>早期 V1 采用 V2 实验中同场景重新生成的 V1 输出，包含已训练的适配器。V1 融合在空洞内原样使用生成色。V2 关闭生成候选沿用同一套补全权重。V3 的有教师与无教师组以相同初始化和步数分别微调。后期 V9 和 V10 采用 V11 修复相机位姿后的基线。交叉车流的 V6、V7 采用 V8 留存的同场景基线。</p>
+<p>本次只复算已有输出。早期先检查 V2 源与目标哈希、逐轮空洞掩码和相邻基线。后期检查 V8 缓存与 V6、V7 的对应结果，并逐项校验 V9–V11 与第十一轮记录一致。版本之间同时改变了数据、结构和训练策略，只有受控消融才能更好地分离单项贡献。</p>
+<div class="row"><a href="evolution.json">分子、分母与真值哈希</a><a href="../reality_view/evolution.py">复算脚本</a></div></details>
+</section>
+<section id="inherit"><div class="eyebrow">04　权重与证据</div>
+<h2>V11 里还保留了哪些旧网络？</h2>
+<div class="scroll"><table>
+<thead><tr><th>推理模块</th><th>运行时权重来自</th><th>参数量</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td>DepthPro2-S</td><td>本地预训练权重</td><td>24,310,497</td><td>三路共享的深度估计</td></tr>
+<tr><td>Front / Detail / Temporal / GeometryAdapter6</td><td>V6 / V4 / V5 / V6</td><td>851,159</td><td>单前视高位底图</td></tr>
+<tr><td>Fusion</td><td>V7</td><td>132,952</td><td>侧视融合</td></tr>
+<tr><td>Align</td><td>V8</td><td>609</td><td>三维记忆深度校正</td></tr>
+<tr><td>Instances</td><td>V11</td><td>134,848</td><td>实例与运动属性</td></tr>
+<tr><td>Temporal9</td><td>V10</td><td>128,828</td><td>多来源时序融合</td></tr>
+<tr><td>Details</td><td>V11</td><td>67,276</td><td>受限的 RGB 残差</td></tr>
+<tr><td><b>合计</b></td><td>共享模块只计一次</td><td><b>25,626,169</b></td><td>当轮训练 202,124 个参数</td></tr>
+</tbody></table></div>
+<p>车辆属性网络训练时的初始化可追溯至 V6 Front，经过 V9 Boxes、V10 Instances 再到 V11。融合网络由 V8 到 V9 再到 V10。V1 的几何残差模块和 V3 的学生模型都没有进入当前推理权重。原版 Wan 模型名中的 1.3B 是底座规格，V1 训练日志记录的改造后冻结 DiT 约 16.68 亿个参数，未计 VAE、文本、视觉等外围模型。参数规模不能直接换算成加速倍数。</p>
+<div class="note warm"><b>结论的边界</b>　实拍缺少同步高位真值。检测更准、覆盖更广、成像更好是三类不同指标。没有在同一批实拍真值上直接比较原版与 V11，也没有验证任意目标机位、完整 FSD 或车辆控制。</div>
+<div class="row"><a href="mid_v11/index.html">V11 全部场景</a><a href="../reality_view/V11.md">复现说明</a><a href="mid/trainjob.log">V1 训练日志</a><a href="../FlashRender-Guide.html">原版模型详解</a></div>
+</section>
+<footer>项目本地实验 · 2026 年 12 月 15 日　<a href="#models">返回架构对照</a></footer></main>
+<script>
+const D=/*MEASURED*/
+const $=s=>document.querySelector(s)
+const phases={1:'把高位几何接入生成器',3:'从整段生成转向逐帧投影',7:'让侧视与历史观测补充前视',9:'让历史点跟着每一辆车运动'}
+const rows=[
+['目标机位残差','原模型擅长按轨迹重拍，固定的垂直位移仍不准确。','冻结 FlashRender Stage 3，把四层 DepthPro2-S 特征经过 UV 对齐，投到目标 token。10 组合成场景的模板高度平均偏差由 1.50 米降到 0.55 米。实拍投影区边缘 F1 却由 0.286 降至 0.135，细节变模糊。','adapter.py'],
+['只补投影空洞','整帧重画会改变路面标线等本来可见的细节。','锁定有投影的 RGB。33 通道双帧网络为 FlashRender 生成图和六种几何候选分配权重。16 段街景空洞误差由 23.43 降到 15.95。关掉生成候选后为 16.09，说明主要收益来自投影与补全。','v2_model.py'],
+['生成器转为离线教师','整窗四步采样需要等待视频片段，且 V2 对生成候选的依赖有限。','以模拟真值为主，额外用 FlashRender 加 V1 适配器的 RGB 作为软监督。学生只用当前与历史图像、深度和位姿。横穿风险区改善，但普通街景退步。相同步数下蒸馏收益不稳定。','v3_train.py'],
+['独立训练运动与补全','自车位姿能对齐静止道路，横穿车辆却会留在原位置。','训练运动网络与 48 通道细节网络，显式移动历史车辆点。关闭全部车辆线索后，原横穿空洞 MAE 从 22.34 增至 26.09。只关速度补偿几乎不变，车辆区域识别和候选筛选贡献更明显。','v4_render.py'],
+['跟踪、静态地图与时序融合','逐帧判断容易闪烁，同一辆车在相邻帧也可能被重复计算。','加入实例关联、静态体素地图和五路颜色融合。40 段新增模拟视频的帧差误差都下降，双车车身误差却从 13.51 升到 15.82。平滑可能掩盖表面错误。','v5_engine.py'],
+['深度校正与前背景分层','在双车诊断中，给 V5 真值速度仅改善到 15.76，给真值深度可改善到 11.86。','增加逆深度预测、逐车表面和 GeometryAdapter6。分别预测车身、背景和深度，再按可见性合成。原双车车身误差降到 11.71，仅用背景分支时为 15.27。','v6_engine.py'],
+['加入真实多视角监督','前视没有拍到的车侧和背景，在邻近相机中可能可见。','用 nuScenes 留出机位重建训练，AV2 外部复核，并用模拟高位真值联合训练。三相机融合把模拟首测空洞误差从 21.25 降到 20.80，但帧差误差由 10.43 升到 11.17。','v7_net.py'],
+['LiDAR 校正与多帧记忆','侧视仍有盲区，深度误差和跨帧取色变化都会放大闪烁。','用 AV2 LiDAR 训练深度校正器。三路历史取前 1、2、4、8、12 帧，至少两次一致才采用。旧实拍的额外观测覆盖率由 23.07% 升至 49.61%。模拟时序更稳定，空洞颜色误差上升。','v8_net.py'],
+['车辆级三维记忆','把行驶的车当作静止背景会在驶离位置留下旧颜色。','用三维框监督车辆中心、尺寸、速度和朝向，跨相机关联后按刚体运动变换历史点。交叉车流驶离区误差从 31.77 降至 29.16。只关运动补偿为 29.22，改善还涉及融合与筛选。','v9_engine.py'],
+['连续历史与独立行程','V9 的稀疏历史和车辆漏检限制覆盖。需要在新行程上检验。','扩充 AV2 日志、加入车辆边界辅助监督，融合头加强时间差分。相同权重在五条测试行程中从 5 个历史时刻改为连续 12 帧，覆盖率从 52.91% 提高到 64.80%。车辆粘连仍多。','v10_build.py'],
+['中心投票、轨迹拟合和细节','连成一片的几辆车共用错误的 ID，导致历史重投影偏移。','同一套 V11 权重，连通域匹配 470 个框，中心投票匹配 641 个。169 个共同前视匹配上，开启拟合让朝向误差从 73.93° 降至 34.00°。新四条行程的覆盖率比 V10 低 0.85 个百分点。','v11_boxes.py']
+]
+$('#timeline').innerHTML=rows.map(([name,why,how,file],i)=>{
+ const v=i+1,p=v===1?'mid/mid_v1':v===2?'mid_v2/runs/holes':'mid_v'+v
+ return (phases[v]?'<h3 class="phase"><i>0'+([1,3,7,9].indexOf(v)+1)+'</i>'+phases[v]+'</h3>':'')+
+ '<div class="index"><a href="'+p+'/index.html">V'+v+'</a></div><div class="entry"><div><h3>'+name+'</h3><a href="../reality_view/'+file+'">查看源码</a><div class="why">'+why+'</div></div><p>'+how+'</p></div>'
+}).join('')
+const names={raw:'V1 生成图',v1:'V1 投影融合',ablated:'V2 关闭生成',v2:'V2 完整',control:'V3 无教师',v3:'V3 蒸馏',v4:'V4',v5:'V5',v6:'V6',v7:'V7',v8:'V8',v9:'V9',v10:'V10',v11:'V11'}
+const desc={hole:'空洞',dt:'帧差',body:'车身',vacated:'驶离区'}
+const sets=['test','confirm','long']
+const sumGate={}
+for(const k of sets)for(const [m,v] of Object.entries(D[k].gate))sumGate[m]=(sumGate[m]||0)+v
+const percent=v=>(v*100).toFixed(2)+'%'
+$('#gate').innerHTML='<table><thead><tr><th>模拟场景</th><th>允许改写</th><th>保留 V6</th><th>保留区误差占比</th><th>V10 与 V11 画面差</th></tr></thead><tbody>'+
+ [...sets,'all'].map((k,i)=>{
+  const g=k==='all'?sumGate:D[k].gate
+  return '<tr><td>'+['首测','复核','交叉车流','三组合计'][i]+'</td><td>'+percent(g.active/g.pixels)+'</td><td>'+percent(1-g.active/g.pixels)+'</td><td>'+percent(g.locked_error/g.error)+'</td><td>'+(g.change_vs_v10/(3*g.pixels)).toFixed(3)+'</td></tr>'
+ }).join('')+'</tbody></table>'
+const group=$('#group'),scene=$('#scene'),range=$('#frame'),left=$('#a'),right=$('#b')
+const panels=Array.from(document.querySelectorAll('canvas'))
+let generation=0,timer,images,cols
+function options(el,values,labels={}){
+ el.replaceChildren(...values.map(k=>new Option(labels[k]||k,k)))
+}
+function stop(){clearInterval(timer);timer=null;$('#play').textContent='播放'}
+function setGroup(){
+ const g=D[group.value],early=group.value==='street'
+ const models=Object.keys(g.scores),ids=Object.keys(g.clips)
+ options(scene,ids)
+ scene.value=({street:'avenue_0000',test:'test_000_crowd',confirm:'confirm_000_dual',long:'long_001'})[group.value]
+ for(const box of [left,right])options(box,models,names)
+ left.value=early?'v1':'v7'
+ right.value=early?'v2':'v11'
+ $('#total').textContent='全组统计 · '+ids.length+' 段，'+g.frames+' 帧'
+ const labels=Object.keys(g.scores.v6)
+ const best=Object.fromEntries(labels.map(k=>[k,Math.min(...models.map(m=>g.scores[m][k]))]))
+ $('#scores').innerHTML='<table><thead><tr><th>版本</th>'+labels.map(k=>'<th>'+desc[k]+' MAE</th>').join('')+'</tr></thead><tbody>'+
+ models.map(m=>'<tr><td>'+names[m]+'</td>'+labels.map(k=>{
+  const v=g.scores[m][k]
+  return '<td class="'+(v===best[k]?'best':'')+'">'+v.toFixed(3)+'</td>'
+ }).join('')+'</tr>').join('')+'</tbody></table>'
+ $('#takeaway').textContent=early?'V2 关掉生成候选后，误差从 15.928 升到 16.064。V3 无教师组为 17.562，有教师组为 17.615。生成器对这个固定机位有少量帮助，软监督在这组街景上未降低平均空洞误差。':'这一组中，V7 的空洞颜色误差最低，V10 的帧差误差最低。V11 的主要改进在车辆实例和轨迹估计。不同指标的排序提示，三维感知的进步需要靠更准确的可见性判断才能转化为画质收益。'
+ setScene()
+}
+function setScene(){
+ const n=group.value==='long'?41:group.value==='confirm'&&scene.value.endsWith('_dual')?33:9
+ cols=Math.ceil(Math.sqrt(n));range.max=n-1;range.value=Math.floor(n/2);load()
+}
+function src(k){
+ const name=scene.value
+ if(group.value==='street'){
+  if(['source','target','v1','v2','raw','ablated'].includes(k))return 'mid_v2/runs/holes/media/'+name+'_9_'+k+'.webp'
+  const v=k==='control'?3:Number(k.slice(1))
+  return 'mid_v'+v+'/media/'+name+'.'+(k==='v3'?'distill':k)+'.webp'
+ }
+ const prefix=['v9','v10','v11'].includes(k)?'mid_v11':'mid_v8'
+ return prefix+'/media/'+name+'.'+({source:'front',target:'gt',v11:'full'}[k]||k)+'.jpg'
+}
+async function load(){
+ stop()
+ const id=++generation
+ const keys=['source','target',left.value,right.value]
+ const viewer=$('#viewer')
+ viewer.dataset.ready='false'
+ $('#pending').textContent='正在读取对照帧'
+ images=null
+ try{
+  const arr=await Promise.all(keys.map(async k=>{
+   const im=new Image()
+   im.src=src(k)
+   await im.decode()
+   return im
+  }))
+  if(id!==generation)return
+  images=arr
+  const row=D[group.value].clips[scene.value]
+  for(const input of [left,right])$('#s'+input.id).textContent='空洞 '+row[input.value].toFixed(3)
+  $('#pending').textContent=''
+  viewer.dataset.ready='true'
+  draw()
+ }catch(e){if(id===generation){$('#pending').textContent='未能读取预览，请检查原实验的 media 目录。';viewer.dataset.ready='error'}}
+}
+function draw(){
+ if(!images)return
+ const i=Number(range.value)
+ panels.forEach((p,j)=>p.getContext('2d').drawImage(images[j],(i%cols)*416,Math.floor(i/cols)*256,416,256,0,0,416,256))
+ $('#clock').textContent='第 '+(i+1)+' / '+(Number(range.max)+1)+' 帧'
+}
+function step(diff){
+ const n=Number(range.max)+1
+ range.value=(Number(range.value)+n+diff)%n
+ draw()
+}
+range.oninput=()=>{stop();draw()}
+$('#play').onclick=()=>{if(timer){stop();return}if(!images)return;timer=setInterval(()=>step(1),200);$('#play').textContent='暂停'}
+$('#prev').onclick=()=>{stop();step(-1)}
+$('#next').onclick=()=>{stop();step(1)}
+left.onchange=right.onchange=load
+scene.onchange=setScene
+group.onchange=setGroup
+setGroup()
+</script></body></html>

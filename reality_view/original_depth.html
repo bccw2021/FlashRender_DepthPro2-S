@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>原版 FlashRender 加入 DepthPro2-S · 双轨迹对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f8;color:#1b3544;font:16px/1.75 system-ui,"Noto Sans CJK SC",sans-serif}main{max-width:1170px;margin:auto;padding:32px 24px 52px}
+small{color:#11695d;font-weight:650;letter-spacing:.055em}h1{margin:7px 0;font-size:clamp(25px,4vw,39px);line-height:1.35;letter-spacing:-.03em}h2{margin:22px 0 6px;font-size:22px}p{margin:7px 0 14px}nav,.controls,aside{display:flex;flex-wrap:wrap;gap:8px;align-items:center}nav{margin:22px 0 12px}
+button,select{font:inherit;font-size:14px;cursor:pointer;border:1px solid #c3d3d9;background:white;border-radius:8px;padding:6px 14px;color:#193f50}button[aria-pressed=true],button:hover{background:#115e55;border-color:#115e55;color:white}
+video{display:block;width:100%;height:auto;max-height:69vh;background:#0d1c27;border-radius:10px}video[hidden]{display:none}
+.controls{margin:13px 0;gap:7px}output{margin-left:auto;color:#335565;font-size:14px;font-variant-numeric:tabular-nums}
+a{color:#086a61;text-underline-offset:3px;text-decoration-thickness:1px}aside{column-gap:20px;font-size:14px;margin:15px 0}
+table{border-collapse:collapse;width:100%;text-align:right;background:white;font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{border-bottom:1px solid #dce7e8;padding:10px 14px}th:first-child,td:first-child{text-align:left}thead{background:#e5efef}article{border-top:1px solid #cfdee1;margin-top:25px}.wrap{overflow:auto;border-radius:9px;margin:12px 0}.note{font-size:14px;color:#486270}
+@media(max-width:640px){main{padding:20px 14px}button,select{padding:6px 9px}nav{gap:5px}.controls{gap:6px}output{width:100%}td,th{padding:8px 10px}body{font-size:15px}}
+</style>
+<main>
+<small>COMMA2K19　/　城市片段　·　81 帧　·　20 FPS　·　832 × 480</small>
+<h1>原版 FlashRender 加入 DepthPro2-S</h1>
+<p>保留原版 CLIP、文本、Wan VAE 和 30 层 DiT。只在视频切块后给目标 token 加入几何残差。百分比表示这条分支的强度，所有输出均用种子 0 和四步采样。</p>
+<nav aria-label="选择同步对照">
+<button data-i="0" aria-pressed="true">原版转向轨迹</button><button data-i="1" aria-pressed="false">随车高位 · 四路</button><button data-i="2" aria-pressed="false">高位 · 50%</button><button data-i="3" aria-pressed="false">高位 · 100%</button>
+</nav>
+@@videos@@
+<div class="controls">
+<button data-frame="0">首帧</button><button data-frame="40">中间帧</button><button data-frame="80">尾帧</button>
+<button data-step="-1">前一帧</button><button data-step="1">后一帧</button>
+<select aria-label="播放速度"><option value="1">原速</option><option value="0.5">半速</option><option value="0.25">1/4 速度</option></select>
+<output></output>
+</div>
+<p id="guide"></p>
+<aside><a id="save" href="cam1/ab_50.mp4">当前对照 MP4</a><a href="cam1/depth_50.mp4">转向生成原片</a><a href="high/depth_50.mp4">高位 50% 原片</a><a href="high/depth_100.mp4">高位 100% 原片</a></aside>
+<article>
+<h2>原版轨迹与随车视角分别看什么？</h2>
+<p><b>转向轨迹</b>　沿用 ViPE 和原版 cam_type=1 的相机输入。深度分支依据行程估计位移尺度，仅用于投影。可投影比例约 @@cam@@，主要看相机转向和车辆细节是否保留。</p>
+<p><b>随车高位</b>　源相机采用 global_pose，目标相对源光心上移 1.5 米、下俯 10°。下表比较与单目深度重投影的吻合度，覆盖约 @@high@@ 的像素。请检查视频尾部的路面和车身纹理。</p>
+<div class="wrap"><table><thead><tr><th>高位输出</th><th>像素 MAE ↓</th><th>帧差误差 ↓</th><th>边缘召回率 ↑</th><th>边缘 F1 ↑</th></tr></thead><tbody>@@rows@@</tbody></table></div>
+<p class="note">单段实拍没有同步高位真值。深度条件与参考投影共用同一套深度估计，这些数值无法证明实际机位高度或不可见区域的真实性。</p>
+<aside><a href="cam1/summary.json">转向数据</a><a href="high/summary.json">高位数据</a><a href="../../../reality_view/original_depth.py">推理脚本</a></aside>
+</article>
+</main>
+<script>
+const videos=[...document.querySelectorAll('video')], tabs=[...document.querySelectorAll('nav button')], speed=document.querySelector('select')
+const guides=['左侧为原版，右侧为加入 50% 几何残差的结果。查看路口的信号灯、建筑和车道线。','上排从左到右为输入视频、原版输出。下排为 50% 与 100% 强度的融合输出。','左侧为原版，右侧为 50% 强度。比较道路占画面的比例和前车轮廓。','左侧为原版，右侧为 100% 强度。可切换到 50% 查看同一帧。']
+let active=videos[0]
+function frame(){return Math.min(80,Math.floor(active.currentTime*20+0.001))}
+function refresh(){document.querySelector('output').textContent='第 '+(frame()+1)+' / 81 帧'}
+function choose(i){
+ const t=active.currentTime
+ active.pause()
+ active=videos[i]
+ videos.forEach(v=>v.hidden=v!==active)
+ tabs.forEach((b,k)=>b.setAttribute('aria-pressed',String(i===k)))
+ document.querySelector('#save').href=active.querySelector('source').src
+ document.querySelector('#guide').textContent=guides[i]
+ active.playbackRate=Number(speed.value)
+ if(t>0||active.currentTime!==0)active.currentTime=Math.min(t,4.02)
+ refresh()
+}
+function seek(n){active.pause(); active.currentTime=(Math.max(0,Math.min(80,n))+.25)/20; refresh()}
+tabs.forEach((b,i)=>b.onclick=()=>choose(i))
+document.querySelectorAll('[data-frame]').forEach(b=>b.onclick=()=>seek(Number(b.dataset.frame)))
+document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>seek(frame()+Number(b.dataset.step)))
+speed.onchange=()=>active.playbackRate=Number(speed.value)
+videos.forEach(v=>{v.addEventListener('timeupdate',refresh);v.addEventListener('seeked',refresh)})
+choose(0)
+</script>
+</html>

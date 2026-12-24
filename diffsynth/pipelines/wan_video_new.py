@@ -351,6 +351,11 @@ class WanVideoPipeline(BasePipeline):
         inference_mode: Optional[str] = "any",
         # progress_bar
         progress_bar_cmd=tqdm,
+        # Optional target-view residual, reused across all denoising steps.
+        geo_residual: Optional[torch.Tensor] = None,
+        uve_image_tokens: Optional[torch.Tensor] = None,
+        uve_blocks: Optional[dict] = None,
+        prompt_context: Optional[torch.Tensor] = None,
     ):
         # Scheduler
         self.scheduler.set_timesteps(num_inference_steps, denoising_strength=denoising_strength, shift=sigma_shift)
@@ -373,7 +378,23 @@ class WanVideoPipeline(BasePipeline):
             "sigma_shift": sigma_shift,
             "tiled": tiled, "tile_size": tile_size, "tile_stride": tile_stride
         }
+        if geo_residual is not None:
+            inputs_shared["geo_residual"] = geo_residual
+        if uve_image_tokens is not None:
+            # A precomputed image condition replaces the CLIP forward entirely.
+            if not self.dit.require_clip_embedding or uve_image_tokens.shape != (1, 257, 1280):
+                raise ValueError("Expected one Wan image condition of shape [1,257,1280]")
+            inputs_shared["first_frame"] = None
+            inputs_shared["clip_feature"] = uve_image_tokens.to(device=self.device, dtype=self.torch_dtype)
+        if uve_blocks is not None:
+            inputs_shared["uve_blocks"] = uve_blocks
+        if prompt_context is not None:
+            if inference_mode != "any":
+                raise ValueError("A cached positive prompt requires any-mode without negative CFG")
+            inputs_posi["context"] = prompt_context.to(device=self.device, dtype=self.torch_dtype)
         for unit in self.units:
+            if prompt_context is not None and isinstance(unit, WanVideoUnit_PromptEmbedder):
+                continue
             inputs_shared, inputs_posi, inputs_nega = self.unit_runner(unit, self, inputs_shared, inputs_posi, inputs_nega)
 
         # Denoise
@@ -553,6 +574,8 @@ def model_fn_wan_video(
     alignment_layer_index: int = 8,
     context_images: torch.Tensor = None,
     tweights: float = 0.75,
+    geo_residual: Optional[torch.Tensor] = None,
+    uve_blocks: Optional[dict] = None,
     **kwargs,
 ):
     timestep_t = torch.cat([timestep, torch.zeros_like(timestep)], dim=0)
@@ -588,6 +611,9 @@ def model_fn_wan_video(
 
     # Add camera control
     x, (f, h, w), abs_cam_emb = dit.patchify(x, control_camera_latents_input)
+    if geo_residual is not None:
+        from reality_view.adapter import inject_target
+        x = inject_target(x, geo_residual)
 
     # Relative pose embedding
     rel_cam_emb = dit.rel_pose_embedding(rel_pose_embedding)
@@ -608,7 +634,13 @@ def model_fn_wan_video(
             return module(*inputs)
         return custom_forward
     
+    if uve_blocks is not None:
+        if any(not isinstance(k, int) or not 0 <= k < len(dit.blocks) for k in uve_blocks):
+            raise ValueError("Invalid UVE DiT block index")
+        from reality_view.adapter import inject_target
     for i, block in enumerate(dit.blocks):
+        if uve_blocks is not None and i in uve_blocks:
+            x = inject_target(x, uve_blocks[i])
         if use_gradient_checkpointing_offload:
             with torch.autograd.graph.save_on_cpu():
                 x = torch.utils.checkpoint.checkpoint(

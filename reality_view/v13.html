@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V13 · 同一条路，五个视角</title>
+<style>
+:root{--ink:#142f39;--sub:#51686e;--accent:#086c5a;--line:#d2dedb;--green:#d2efde;--navy:#112d3a}
+*{box-sizing:border-box}body{margin:0;background:#f5f7f4;color:var(--ink);font:16px/1.68 system-ui,"Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}main{width:min(1280px,94vw);margin:auto}header,section,footer{padding:32px 0;border-bottom:1px solid var(--line)}footer{padding-bottom:60px}
+h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(30px,4.5vw,56px);line-height:1.28;letter-spacing:-.035em}h2{font-size:clamp(23px,3vw,33px);line-height:1.3}h3{font-size:18px}p{max-width:92ch}.note,small{color:var(--sub);font-size:14px}.k{color:var(--accent);font:600 13px/1.5 ui-monospace,monospace;letter-spacing:.08em}
+a{color:var(--accent);text-underline-offset:4px}nav,.flex,.ctl,.tabs{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap}.flex{justify-content:space-between;margin-bottom:16px}nav{font-size:14px}
+button,select{font:inherit;font-size:15px;padding:7px 12px;border:1px solid #9cafab;background:white;color:var(--ink);border-radius:7px;cursor:pointer;max-width:100%}button.active,#play{background:#095d51;color:white;border-color:#095d51}button:hover{outline:2px solid #8fbeae}#play{background:#a2e8c4;color:#132e37;min-width:72px;font-weight:600}
+.tabs{gap:6px;margin:12px 0}.tabs button{font-variant-numeric:tabular-nums}
+#viewer{background:var(--navy);color:white;border-radius:13px;overflow:hidden;margin:16px 0}.ctl{padding:14px 16px;font-size:14px;gap:10px 14px}.ctl a{color:#b9e5dd}#seek{flex:auto;width:105px;min-width:90px;accent-color:#ace7c6}#pos{min-width:62px}
+#panels{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}figure{margin:0;min-width:0;background:#20404c}canvas{display:block;width:100%;height:auto}figcaption{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 12px;font-size:14px}figcaption small,#msg{color:#c2dedc;font-size:14px}#msg{padding:0 16px 14px}#panels figure:nth-child(2){background:#1c594f}
+.grid,.two{display:grid;gap:12px;grid-template-columns:repeat(3,1fr);margin:16px 0}.two{grid-template-columns:1fr 1fr}.card{border:1px solid var(--line);border-radius:12px;background:white;padding:17px;min-width:0}.card.accent{background:var(--green);border-color:#a9d9bf}.card strong{display:block;font-size:26px;line-height:1.4;margin:5px 0}.card p{font-size:15px;margin-bottom:0}
+.scroller{overflow:auto;border:1px solid var(--line);border-radius:10px;margin:14px 0}table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap}th,td{padding:11px 14px;text-align:right;border-bottom:1px solid #dfe9e7}th:first-child,td:first-child{position:sticky;left:0;background:inherit;text-align:left}tr{background:white}thead tr{background:#deebe7}.hi{background:var(--green)}tr:last-child td{border:0}
+ul{padding-left:1.4em;margin:10px 0}li{padding:4px 0}summary{cursor:pointer;color:var(--accent)}.bar{height:5px;background:#e3ece9;border-radius:5px;overflow:hidden;margin:6px 0}.bar i{height:100%;display:block;background:#218774}.flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr;align-items:center;gap:9px;margin:16px 0}.flow b{background:#e2ece9;border-radius:8px;padding:14px;font-size:15px;height:100%;align-content:center}.flow .n{background:#bcead3}.flow .o{background:var(--navy);color:white}code{font-size:.93em;overflow-wrap:anywhere}
+@media(max-width:800px){.grid,.two,#panels,.flow{grid-template-columns:1fr}.flow{text-align:center;gap:5px}.flow span{transform:rotate(90deg)}header,section{padding:24px 0}.ctl label{flex:auto;display:flex;flex-direction:column;gap:3px}.ctl{padding:11px;gap:8px}figure{display:flex;flex-direction:column-reverse}figcaption{padding:4px 10px}.tabs button{flex:auto;font-size:14px;padding:7px 10px}.card{padding:14px}body{font-size:15px}}
+</style></head>
+<body><main>
+<header><div class="flex"><div class="k">REALITY VIEW　 /　 V13　 ·　 2026.12.16</div><nav><a href="#viewer">逐帧回放</a><a href="#scores">测试结果</a><a href="#pose">机位响应</a><a href="#time">单步与热启动</a><a href="#train">训练结构</a></nav></div>
+<h1>同一条路，五个视角</h1><p>DepthPro2-S × FlashRender　·　验证相机升高、俯角变化和连续运动。新增时序分支，比较四步生成和蒸馏后的单步生成。</p>
+<div class="note">416 × 256　/　28 组短片测试　/　81 帧独立行程　/　全部生成图像由 Wan VAE 直接解码</div></header>
+<section>
+<div class="flex"><h2>切换机位，检查车辆和道路边缘</h2><a href="media/fresh_compare.mp4">81 帧四路视频 ↗</a></div>
+<div class="flex"><label>场景　<select id="scene" aria-label="场景"></select></label>
+<nav><button id="trip">查看实拍长片</button><button id="synthetic">查看仿真五机位</button></nav></div>
+<div class="tabs" id="poses"></div>
+<div id="viewer">
+<div class="ctl"><label>左图　<select id="left"></select></label><label>中图　<select id="middle"></select></label><label>右图　<select id="right"></select></label><button id="compare">对比单步</button></div>
+<div id="panels"></div>
+<div class="ctl"><button id="play">播放</button><input type="range" aria-label="帧" id="seek" min="0" max="8" value="4"><output id="pos"></output><select id="speed" aria-label="帧率"><option value="5">5 fps 慢放</option><option value="20">20 fps 原速</option></select><a id="movie" href="media/cam09_mid.mp4">对照视频 ↗</a></div><div id="msg" role="status">正在载入本地预览…</div></div>
+<div id="highlights" class="grid"></div>
+<div class="card"><h3>本轮判断</h3><p>保留四步模型作为画质基线，蒸馏单步用于快速预览。实拍中近处车身和路面仍有明显涂抹。独立行程中横穿的皮卡轮廓在单步输出中进一步变形。仅凭重投影分数，无法判断被遮挡的道路和车辆是否正确。</p></div>
+<p class="note">各组均按片段等权。预览用同步 JPEG，分数用未压缩的 RGB 帧。真实行程没有独立高位相机，实拍短片只和可投影区域的深度重投影比较。</p>
+</section>
+<section id="scores">
+<div class="flex"><h2>画质和时序是否一起改善</h2>
+<label>评测集　<select id="dataset"><option value="multi">新场景 · 3 组 × 5 机位</option><option value="legacy">原仿真 · 10 段</option><option value="road">原实拍 · 3 段伪目标</option></select></label></div>
+<div id="totals" class="scroller"></div>
+<p id="interpret"></p>
+<p class="note">MAE 量纲为 0–255。帧差误差比较相邻 RGB 变化量和参考变化量，运动与闪烁都会影响该指标。边界区域取目标 Canny 边缘向外扩展 2 像素。新场景的可见与遮挡区域依据真实仿真深度和投影关系判定，剔除天空和视野外区域。</p>
+<details><summary>逐片段对比误差</summary><div class="scroller" id="cases"></div></details>
+<h3 style="margin-top:24px">去掉时序差分，或者横向错开空间特征</h3>
+<p>仅改变 V13 新分支。V12 的入口和中层条件保持正确。下表使用三个新场景的标准机位和三个实拍片段，分别统计。</p><div class="scroller" id="ablations"></div>
+<p class="note">关闭新增的特征差分，对误差的影响很小。训练同时改变了数据、损失和条件分支，不能把整体改善单独归功于帧差输入。</p>
+</section>
+<section id="pose"><div class="k">CAMERA RESPONSE</div><h2>模型是否跟随目标机位</h2>
+<p>固定俯角 10° 时，相机从 +0.5 米升到 +2.5 米。固定上移 1.5 米时，俯角从 5° 变到 15°。分别检查画面反映的变化是否接近 2 米与 10°。</p>
+<div class="scroller" id="poseTable"></div><div class="scroller" id="viewTable"></div>
+<h3>城市实拍 · 同一帧的五种相机指令</h3>
+<a href="media/city_views.mp4"><img src="media/city_views.png" style="width:100%;border-radius:10px" alt="前视输入与五种机位的实拍生成预览"></a>
+<p class="note">点击图片查看慢放。五个视角使用同一段前视视频和同一份预测深度，仅更改目标相机。实拍没有这些机位的独立真值。</p>
+<p class="note">相机响应通过亮度归一化的低分辨率图像相关性估计。每个仿真场景渲染 117 个相机模板，间距为 0.25 米和 2.5°。估计某一维时固定另一维为指令值。结果是离散图像匹配指标，不能当作实测外参。</p></section>
+<section id="time"><div class="k">DISTILLATION　/　WARM START</div><h2>单步速度和跨窗口连续性</h2>
+<div id="timings" class="grid"></div>
+<p>用同一段 81 帧视频切出 10 个长度为 9 的窗口，每两个窗口共享 1 帧。冷启动每次使用纯高斯噪声。热启动从第二个窗口开始，把上个窗口最后一张生成图编码为先验，按约 80.4% 的噪声比例重新加噪。两路使用相同的窗口种子。</p>
+<div class="scroller" id="warm"></div>
+<p id="warmResult"></p>
+<p class="note">重叠误差比较同一时刻的两次预测。拼接时保留上一窗口末帧，下一窗口丢掉重复首帧。接缝变化和窗口内变化均为相邻帧间的平均绝对像素差。过低可能对应运动减弱，需结合画面判断。</p>
+<nav><a href="media/window_compare.mp4">冷热启动对照</a><a href="media/fresh_v13.mp4">V13 四步原片</a><a href="media/fresh_student.mp4">蒸馏单步原片</a></nav></section>
+<section id="train"><div class="k">TRAINING　/　SOURCE-ONLY CONDITIONS</div><h2>同一个视觉编码器，两阶段训练</h2>
+<div class="flow"><b>DepthPro2-S<br>四层特征与深度</b><span>→</span><b class="n">目标网格特征<br>帧差与机位偏移</b><span>→</span><b class="n">叠加到 V12 条件<br>第 6、16、26 层前</b><span>→</span><b class="o">FlashRender DiT<br>Wan VAE 解码</b></div>
+<p>保留 V12 首帧替换和几何入口，冻结所有旧权重。新增模块每帧预测粗粒度颜色作为辅助监督。时序损失只计算连续两帧均可见的像素。仿真真值深度和高位目标不进入生成器。</p>
+<div class="two" id="trainTables"></div>
+<p class="note">验证集含一个新场景的五个视角和一段实拍。采用潜空间 MSE + 0.4 × 可见区颜色误差 + 0.8 × 可见区帧差误差作为选权重的标准，颜色按 −1 至 1 归一化。学生模型额外学习四步教师的输出，每三步增加一次 MeanFlow 有限差分约束。</p>
+<p>这里验证的是<a href="../../拆解FSD-v15-视频图文笔记.html">视频笔记</a>中提出的视角生成思路。实验使用已知相机轨迹和离线视频，没有复现 Tesla 的真实量产模型、闭环驾驶或实时系统。</p></section>
+<footer><nav><a href="metrics.csv">逐样本 CSV</a><a href="metrics.json">完整指标</a><a href="train.json">训练记录</a><a href="distill.json">蒸馏记录</a><a href="../../reality_view/V13.md">复现说明</a><a href="../fusion_v12/index.html">返回 V12</a></nav></footer>
+</main>
+<script>
+const D=__DATA__
+const $=k=>document.getElementById(k),fmt=(x,d=2)=>Number(x).toFixed(d), pct=(a,b)=>((b-a)/a*100>0?'上升 ':'下降 ')+fmt(Math.abs((b-a)/a*100),1)+'%'
+const names={source:'前视输入',v12:'V12 四步',v13:'V13 四步',raw:'直接单步',student:'蒸馏单步',cold:'分窗冷启动',warm:'分窗热启动',shift:'新分支错位',static:'关闭帧差',target:'目标相机'}
+const views={low:'+0.5 m · 10°',mid:'+1.5 m · 10°',high:'+2.5 m · 10°',flat:'+1.5 m · 5°',steep:'+1.5 m · 15°'}
+const options=(map,keys=Object.keys(map))=>keys.map(k=>'<option value="'+k+'">'+map[k]+'</option>').join('')
+const groupNames={cam09:'新场景 A',cam10:'新场景 B',cam11:'新场景 C',fresh:'独立行程 · 81 帧',city:'城市',night:'夜间',highway:'高速'}
+D.rows.filter(r=>r.dataset==='legacy').forEach(r=>groupNames[r.id]='原仿真 '+r.id.slice(-3))
+$('scene').innerHTML=options(groupNames)
+const sels=['left','middle','right'].map($)
+let pose='mid',images=[],n=9,side=3,timer=null,ticket=0
+function stop(){clearInterval(timer);timer=null;$('play').textContent='播放'}
+function draw(){
+ const i=+$('seek').value
+ images.forEach((img,j)=>$('panel'+j).getContext('2d').drawImage(img,i%side*416,Math.floor(i/side)*256,416,256,0,0,416,256))
+ $('pos').textContent=(i+1)+' / '+n
+}
+function play(){
+ if(timer){stop();return}
+ if($('viewer').dataset.ready!=='true')return
+ $('play').textContent='暂停'
+ timer=setInterval(()=>{$('seek').value=(+$('seek').value+1)%n;draw()},1000/Number($('speed').value))
+}
+$('play').onclick=play
+$('speed').onchange=()=>{if(timer){stop();play()}}
+$('seek').oninput=()=>{stop();if($('viewer').dataset.ready==='true')draw()}
+async function update(reset){
+ stop()
+ const id=++ticket, name=$('scene').value, multi=name.startsWith('cam'),long=name==='fresh'
+ $('viewer').dataset.ready='false'
+ const ref=multi?name+'_'+pose:name,r=D.rows.find(x=>x.id===ref)
+ const labels={...names}
+ if(r?.dataset==='road')labels.target='重投影伪目标'
+ const available=long?['source','v12','v13','student','cold','warm']:['source',...Object.keys(r.scores),'target']
+ if(reset){
+  const oldN=n
+  n=long?81:9;side=long?9:3
+  $('seek').max=n-1
+  if(n!==oldN){$('seek').value=(n-1)/2;$('speed').value=long?'20':'5'}
+  sels.forEach((el,j)=>{const old=el.value;el.innerHTML=options(labels,available);el.value=available.includes(old)?old:(long?['source','v13','student']:['v12','v13','target'])[j]})
+  $('poses').innerHTML=multi?Object.keys(views).map(k=>'<button data-key="'+k+'" class="'+(pose===k?'active':'')+'">'+views[k]+'</button>').join(''):''
+  $('poses').querySelectorAll('button').forEach(b=>b.onclick=()=>{pose=b.dataset.key;update(true)})
+ }
+ $('movie').hidden=!long&&!['cam09_mid','city','sim_000'].includes(ref)
+ $('movie').href='media/'+(long?'fresh_compare':ref)+'.mp4'
+ $('msg').textContent='正在载入本地预览…'
+ const keys=sels.map(s=>s.value)
+ try{
+  const pending=await Promise.all(keys.map(async k=>{const x=new Image();x.src='media/'+ref+'_'+k+'.jpg';await x.decode();return x}))
+  if(id!==ticket)return
+  images=pending
+  $('panels').innerHTML=keys.map((key,j)=>'<figure><canvas width="416" height="256" id="panel'+j+'" aria-label="'+labels[key]+'"></canvas><figcaption>'+labels[key]+'<small>'+(r?.scores[key]?'MAE '+fmt(r.scores[key].mae):'')+'</small></figcaption></figure>').join('')
+  draw()
+  $('msg').textContent=long?'独立实拍行程，仅作观察。选择「分窗冷启动」和「分窗热启动」比较接缝。':r.dataset==='road'?'当前实拍可投影面积 '+fmt(r.support*100,1)+'%。灰色缺口不参与评分。':'目标机位 '+views[r.view]+'。同一时刻的独立仿真相机提供整幅画面的参考。'
+  $('viewer').dataset.ready='true'
+ }catch(err){if(id===ticket)$('msg').textContent='无法读取图像。请确认 media 目录与报告在一起。'}
+}
+function changeScene(name){$('scene').value=name;pose='mid';sels.forEach(el=>el.selectedIndex=-1);update(true)}
+$('scene').onchange=()=>changeScene($('scene').value)
+$('synthetic').onclick=()=>changeScene('cam09')
+$('trip').onclick=()=>changeScene('fresh')
+$('compare').onclick=()=>{sels.forEach((e,j)=>e.value=($('scene').value==='fresh'?['v12','v13','student']:['raw','v13','student'])[j]);update(false)}
+sels.forEach(s=>s.onchange=()=>update(false))
+update(true)
+const mainKeys=['v12','v13','raw','student']
+const table=(head,rows)=>'<table><thead><tr>'+head.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr class="'+(row[0]===names.v13?'hi':'')+'">'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
+const card=(title,num,detail,accent=false)=>'<div class="card '+(accent?'accent':'')+'"><small>'+title+'</small><strong>'+num+'</strong><p>'+detail+'</p></div>'
+const M=D.summary.multi.scores
+$('highlights').innerHTML=card('新场景 · 全图 MAE',fmt(M.v12.mae)+' → '+fmt(M.v13.mae),'从 V12 到 V13 四步，平均误差'+pct(M.v12.mae,M.v13.mae)+'。',true)+card('新场景 · 可见区域帧差误差',fmt(M.v12.visible_dt)+' → '+fmt(M.v13.visible_dt),'仅对照相邻两帧均可见的位置。')+card('蒸馏单步 · 去噪加速比',fmt(D.timings.v13/D.timings.student,1)+' ×','短片去噪耗时中位数之比，不含特征提取与视频编解码。')
+function showSummary(){
+ const key=$('dataset').value, s=D.summary[key].scores
+ const fields={mae:'MAE ↓',ssim:'SSIM ↑',edge_f1:'边缘 F1 ↑',delta_mae:'帧差误差 ↓',boundary:'边界 MAE ↓'}
+ if(key==='multi')Object.assign(fields,{visible_dt:'可见帧差 ↓',occluded:'遮挡 MAE ↓'})
+ $('totals').innerHTML=table(['配置',...Object.values(fields)],mainKeys.map(k=>[names[k],...Object.keys(fields).map(f=>fmt(s[k][f],['ssim','edge_f1'].includes(f)?4:2))]))
+ const subset=D.rows.filter(r=>r.dataset===key)
+ const wins=f=>subset.filter(r=>r.scores.v13[f]<r.scores.v12[f]).length
+ $('interpret').textContent='对比 V12，V13 四步在 '+wins('mae')+' / '+subset.length+' 段降低了 MAE，在 '+wins('delta_mae')+' / '+subset.length+' 段降低了帧差误差。蒸馏单步相对四步的 MAE '+pct(s.v13.mae,s.student.mae)+'，相对直接单步'+pct(s.raw.mae,s.student.mae)+'。'
+ $('cases').innerHTML=table(['片段','机位','V12 MAE','V13 MAE','V12 帧差','V13 帧差','蒸馏 MAE'],subset.map(r=>[r.id,views[r.view],...['mae','delta_mae'].flatMap(f=>['v12','v13'].map(k=>fmt(r.scores[k][f]))),fmt(r.scores.student.mae)]))
+}
+$('dataset').onchange=showSummary;showSummary()
+$('ablations').innerHTML=table(['配置','新场景 MAE','新场景帧差','实拍 MAE','实拍帧差'],['shift','static','v13'].map(k=>[names[k],...['multi','road'].flatMap(g=>['mae','delta_mae'].map(f=>fmt(D.extra[g].scores[k][f],3)))]))
+$('poseTable').innerHTML=table(['配置','高度变化 (m)','角度变化 (°)','高度绝对误差 (m)','角度绝对误差 (°)'],mainKeys.map(k=>[names[k],fmt(D.pose[k].height),fmt(D.pose[k].pitch),fmt(M[k].h_error),fmt(M[k].p_error)]))
+$('viewTable').innerHTML=table(['目标机位','V12 MAE','V13 MAE','V13 匹配高度 (m)','V13 匹配角度 (°)','蒸馏单步 MAE'],Object.keys(views).map(k=>{const v=D.views[k].scores;return [views[k],fmt(v.v12.mae),fmt(v.v13.mae),fmt(v.v13.h_fixed_pitch),fmt(v.v13.p_fixed_height),fmt(v.student.mae)]}))
+$('timings').innerHTML=['v13','raw','student'].map(k=>card(names[k]+' · 9 帧去噪中位数',fmt(D.timings[k],3)+' 秒',D.fresh.full[k]?'81 帧整段去噪实测 '+fmt(D.fresh.full[k].denoise_seconds)+' 秒。':'沿用四步权重，直接缩为一次更新。',k==='student')).join('')
+$('warm').innerHTML=table(['模式','重叠误差 ↓','接缝变化','窗口内变化'],['cold','warm'].map(k=>{const v=D.fresh.chunks[k];return [names[k],fmt(v.overlap_mean),fmt(v.boundary_mae),fmt(v.interior_mae)]}))
+const {cold,warm}=D.fresh.chunks
+$('warmResult').textContent='热启动相对冷启动的重叠误差'+pct(cold.overlap_mean,warm.overlap_mean)+'，接缝变化'+pct(cold.boundary_mae,warm.boundary_mae)+'。本轮仅测试了一个噪声比例和一段真实行程。'
+$('trainTables').innerHTML=[['四步适配器',D.train],['单步蒸馏',D.distill]].map(([label,x])=>'<div class="card"><h3>'+label+' · 第 '+x.best.step+' 步入选</h3><div class="scroller">'+table(['更新','潜空间','颜色','帧差','综合'],x.trace.map(r=>[r.step,...['latent','color','temporal','score'].map(k=>fmt(r[k],4))]))+'</div><small>'+x.train.length+' 组训练样本 · '+x.params.toLocaleString('en-US')+' 个可训练参数</small></div>').join('')
+</script></body></html>

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>V12 · DepthPro2-S × FlashRender 高位视角实验</title>
+<style>
+:root{--bg:#f5f6f1;--ink:#122e34;--muted:#4d6567;--accent:#006c60;--soft:#d6f1df;--line:#cddad4}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,"Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1248px,93vw);margin:auto}section,header{padding:34px 0;border-bottom:1px solid var(--line)}
+h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(28px,4vw,52px);letter-spacing:-.035em;line-height:1.24}h2{font-size:clamp(22px,3vw,32px);line-height:1.4}
+a{color:var(--accent);text-underline-offset:4px}p{max-width:80ch}small,.muted{color:var(--muted);font-size:14px}b{font-weight:650}
+.k{font:600 13px/1.4 ui-monospace,monospace;letter-spacing:.1em;color:var(--accent);margin-bottom:14px}
+.flex,.ctl,nav{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px}.flex{justify-content:space-between}nav{font-size:14px}
+button,select{font:inherit;background:white;color:var(--ink);border:1px solid #9eafa8;border-radius:6px;cursor:pointer;padding:6px 12px;max-width:100%}
+button{background:#095b53;color:white;border-color:#095b53;min-width:76px}button:hover{background:#144540}
+#viewer{background:#102832;color:#edf7f4;border-radius:14px;overflow:hidden;margin:18px 0 12px}
+#viewer .ctl{padding:14px 18px;font-size:14px;gap:10px 14px}
+#viewer small,#viewer a{color:#acd4c9}#viewer button{background:#bfeecf;border:0;color:#102832;font-weight:bold}
+input[type=range]{flex:auto;accent-color:#9fe6bc;min-width:80px;width:120px}
+#panels{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}figure{margin:0;min-width:0;background:#183641}
+canvas{display:block;width:100%;height:auto}figcaption{padding:8px 12px;display:flex;justify-content:space-between;gap:6px;font-size:14px;align-items:center;flex-wrap:wrap}
+figure:last-child figcaption{color:#aff4c9}#msg{padding:0 18px 14px;color:#b5d4d2;font-size:14px}#frame{min-width:63px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:20px 0}.box{background:#fff;padding:20px;border:1px solid var(--line);border-radius:12px;min-width:0}
+.box strong{display:block;font-size:26px;margin:4px 0;line-height:1.35}.box p{font-size:15px;margin:6px 0}.box.accent{background:var(--soft);border-color:#9ad5bb}
+.branch{display:flex;align-items:stretch;gap:8px;margin:9px 0}.branch>*{padding:12px;border-radius:8px;flex:1;background:#e0e8e5;line-height:1.45;align-content:center;overflow-wrap:anywhere}
+.branch .new{background:#c1eed8}.branch .dit{background:#153641;color:white}.branch i{padding:0;flex:0 0 auto;color:#507678;background:none}
+.table{overflow:auto;border-radius:10px;border:1px solid var(--line);margin:14px 0;background:white}
+table{width:100%;font-size:14px;border-collapse:collapse;white-space:nowrap}th,td{text-align:right;padding:11px 13px;border-bottom:1px solid #e1eae6}th{background:#e3ebe7}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:inherit}tr{background:white}thead tr{background:#e3ebe7}tr.hi{background:var(--soft)}
+td strong{color:#006052;text-decoration:underline;text-underline-offset:3px}.bar{height:5px;background:#a5cdc1;border-radius:2px;margin:3px 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0;align-items:stretch}.two p{max-width:none}
+code{font-family:ui-monospace,monospace;font-size:.91em;overflow-wrap:anywhere}.trace{display:flex;align-items:end;height:90px;gap:6px;margin:16px 0 8px}
+.trace span{flex:1;background:#aacbc5;border-radius:4px 4px 0 0}.trace span.best{background:#03766a}summary{cursor:pointer;color:var(--accent);font-weight:600}
+footer{padding:26px 0 54px}
+@media(max-width:780px){.grid,.two,#panels{grid-template-columns:1fr}.grid,.two{gap:10px}header,section{padding:24px 0}body{font-size:15px}
+#viewer .ctl{padding:12px;gap:9px}#viewer label{display:flex;flex-direction:column;flex:1 1 140px}#panels figure{display:flex;flex-direction:column-reverse}figcaption{padding:5px 10px}
+.branch{font-size:13px;gap:3px}.branch>*{padding:7px}.branch i{font-size:11px}.box{padding:15px}.box strong{font-size:22px}}
+</style>
+<main>
+<header>
+<div class="flex"><div class="k">REALITY VIEW　/　V12　　2026.12.15</div>
+<nav><a href="#watch">逐帧比较</a><a href="#network">网络结构</a><a href="#scores">消融结果</a><a href="#training">训练记录</a></nav></div>
+<h1>DepthPro2-S × FlashRender</h1>
+<p>把同一组视觉特征送进首帧条件和视频生成主干。先验证相机相对上移 1.5 米、下俯 10° 时，模型能否保留道路结构与运动。</p>
+<small>单前视相机　·　416 × 256　·　Stage 3 / 4 次更新　·　无 RGB 回填或视频后处理</small>
+</header>
+<section id="watch">
+<div class="flex"><h2>同一段路，切换生成条件</h2><a href="media/fresh_compare.mp4">下载 81 帧对比视频 ↗</a></div>
+<div id="viewer">
+<div class="ctl">
+<label>片段　<select id="scene" aria-label="选择片段"></select></label>
+<label>左图　<select id="left" aria-label="左图"></select></label>
+<label>中图　<select id="middle" aria-label="中图"></select></label>
+<label>右图　<select id="right" aria-label="右图"></select></label>
+</div>
+<div id="panels"></div>
+<div class="ctl"><button id="play">播放</button><input type="range" id="seek" aria-label="时间轴" min="0" max="80" value="40"><output id="frame"></output>
+<select id="speed" aria-label="播放速度"><option value="20">原速 · 20 fps</option><option value="5">慢放 · 5 fps</option></select><a id="movie" href="media/fresh.mp4">V12 原片 ↗</a></div>
+<div id="msg" role="status">正在载入本地预览…</div></div>
+<p class="muted">预览用同帧 JPEG，指标从未压缩的 VAE 输出计算。短片可切换为高位参考。真实路段的灰色区域缺少投影支持，不计入误差。页面不会联网。</p>
+<div id="highlights" class="grid"></div>
+<div class="box"><h3>如何读这组结果</h3><p id="takeaway"></p><p id="caveat"></p></div>
+</section>
+<section id="network">
+<div class="k">01　/　ARCHITECTURE</div><h2>一个视觉编码器，三个接入点</h2>
+<p>每帧仅运行一次 DepthPro2-S 编码器。第 3、6、9、12 层特征各有 384 个通道。深度解码器和三条条件路径共享这些特征。浅绿色标出本轮新训练的模块。</p>
+<div class="branch"><b>首帧特征<br>四层拼接</b><i>→</i><div class="new"><b>ImageTokens</b><br>替换 CLIP Vision</div><i>→</i><div>1 个全局 + 256 个局部 token<br>每个 1,280 维</div><i>→</i><div class="dit">原 img_emb<br>图像交叉注意力</div></div>
+<div class="branch"><b>逐帧特征<br>深度与目标位姿</b><i>→</i><div>V1 GeometryAdapter<br>冻结权重</div><i>→</i><div>按目标视角采样<br>覆盖率和逆深度</div><i>→</i><div class="dit">patchify 后<br>加到目标序列</div></div>
+<div class="branch"><b>逐帧特征<br>源网格和投影网格</b><i>→</i><div class="new"><b>SpatialBridge</b><br>融合时空特征</div><i>→</i><div>三个有界残差头<br>每个 1,536 维</div><i>→</i><div class="dit">DiT 第 6、16、26 层前<br>加到目标序列</div></div>
+<div class="two">
+<div class="box"><h3>保留的原始路径</h3><p>Wan Video VAE 压缩源视频，源、目标两条相机轨迹生成 Plücker 射线与相对位姿。目标从高斯噪声出发，经过 30 层 DiT 的四次更新，最后由 Wan VAE 解码。空间注入只直接改写目标 token。</p></div>
+<div class="box"><h3>哪些模块可以省掉</h3><p>完整 V12 生成时无需 CLIP。训练时用 CLIP 离线指导首帧分支。用数据集位姿代替 ViPE 的估计，用固定的 UMT5 文本缓存省去在线描述和编码。DepthPro2-S 没有承担位姿估计或语言建模。</p></div>
+</div>
+<details><summary>查看 9 帧样本的张量形状</summary>
+<p>输入 RGB 为 <code>1×3×9×256×416</code>。每层视觉特征为 <code>1×9×16×26×384</code>。第一帧单独保留，其余每四帧平均。每个残差头生成 <code>1×1248×1536</code>，加到联合序列的前半段。源和目标各有 1,248 个 token。去噪 latent 为 <code>1×16×3×32×52</code>。输出为 9 帧 416×256 的 RGB 视频。</p>
+</details>
+</section>
+<section id="scores">
+<div class="k">02　/　ABLATIONS</div>
+<div class="flex"><h2>八种条件，固定相同的噪声与相机</h2><label>评测集　<select id="domain"><option value="sim">仿真 · 10 个独立高位相机片段</option><option value="road">实拍 · 3 个重投影片段</option></select></label></div>
+<p id="note"></p><div class="table" id="table"></div>
+<p class="muted">每个片段等权，优值加下划线。RGB MAE 与相邻帧差分 MAE 使用 0–255 量纲。SSIM 按灰度统计。边缘 F1 允许约 2 像素偏差。ΔMAE 同时受运动和闪烁影响。所有配置均用 seed 0。</p>
+<div id="effects" class="grid"></div>
+<p class="muted">错位实验将中层分支的四组特征水平循环平移 13 个 patch，保留首帧、V1、深度、UV 和相机条件。卡片中前一个配置是基准。误差下降才计为胜出。“画面变化”衡量两个输出间的平均像素差，与离目标的远近无关。单一随机种子和少量场景只适合早期筛选。</p>
+<details><summary>逐片段核对 V1 与 V12</summary><div class="table" id="cases"></div></details>
+</section>
+<section id="training">
+<div class="k">03　/　TRAINING</div><h2>分两阶段训练，只更新新增模块</h2>
+<div class="two" id="traces"></div>
+<p id="runtime"></p>
+<p>本实验取自<a href="../../拆解FSD-v15-视频图文笔记.html">视频笔记</a>中“共享视觉表示驱动画面生成”的思路。笔记属于第三方解读。这里只验证离线视角生成，未复现感知决策分支、五米视角、单步生成、上一帧热启动或实时运行。</p>
+</section>
+<footer><nav><a href="metrics.csv">逐片段 CSV</a><a href="metrics.json">完整指标 JSON</a><a href="vision.json">首帧分支训练</a><a href="train.json">空间分支训练</a><a href="../../reality_view/V12.md">复现说明</a><a href="../../reality_view/v12_train.py">训练源码</a><a href="../../diffsynth/pipelines/wan_video_new.py">FlashRender 接口</a></nav></footer>
+</main>
+<script>
+const data=__METRICS__
+const $=k=>document.getElementById(k), fmt=(x,d=2)=>Number(x).toFixed(d)
+const names={base:'原版 Stage 3',image:'只替换首帧',v1:'V1 · 几何注入',swap:'V1 + 首帧替换',fuse:'V1 + 主干融合',mean:'固定首帧均值 + 融合',shift:'中层特征错位',full:'V12 · 替换 + 融合'}
+const views={source:'前视输入',...names,target:'高位参考'}
+const domNames={fresh:'独立行程 · 81 帧',city:'城市',night:'夜间',highway:'高速'}
+const opts=(map,keys=Object.keys(map))=>keys.map(k=>'<option value="'+k+'">'+map[k]+'</option>').join('')
+const all={fresh:domNames.fresh}
+for(const r of data.rows)all[r.id]=(domNames[r.id]||'仿真 '+r.id.slice(-3))+' · 9 帧'
+$('scene').innerHTML=opts(all)
+const sel=['left','middle','right'].map($)
+let images=[],count,cols,keys,timer=null,request=0
+const stop=()=>{clearInterval(timer);timer=null;$('play').textContent='播放'}
+function draw(){
+ const i=+$('seek').value
+ images.forEach((im,j)=>$('cv'+j).getContext('2d').drawImage(im,i%cols*416,Math.floor(i/cols)*256,416,256,0,0,416,256))
+ $('frame').textContent=(i+1)+' / '+count
+}
+function play(){
+ if(timer){stop();return}
+ if($('viewer').dataset.ready!=='true')return
+ $('play').textContent='暂停'
+ timer=setInterval(()=>{$('seek').value=(+$('seek').value+1)%count;draw()},1000/+$('speed').value)
+}
+$('speed').onchange=()=>{if(timer){stop();play()}}
+$('play').onclick=play
+$('seek').oninput=()=>{stop();if($('viewer').dataset.ready==='true')draw()}
+async function update(reset){
+ stop();const token=++request
+ $('viewer').dataset.ready='false'
+ const name=$('scene').value,fresh=name==='fresh',r=data.rows.find(x=>x.id===name)
+ const real=fresh||r.domain==='road'
+ if(reset){
+  count=fresh?81:9;cols=fresh?9:3
+  $('seek').max=count-1;$('seek').value=(count-1)/2;$('speed').value=fresh?'20':'5'
+  sel.forEach((el,j)=>{el.innerHTML=opts(views,fresh?['source','v1','full']:Object.keys(views));el.value=['source','v1','full'][j]})
+ }
+ keys=sel.map(x=>x.value)
+ $('msg').textContent='正在载入本地预览…'
+ $('movie').hidden=!fresh && !['city','highway','night','sim_000'].includes(name)
+ $('movie').href='media/'+name+(fresh?'.mp4':'_compare.mp4')
+ $('movie').textContent=fresh?'V12 原片 ↗':'慢放对照 ↗'
+ try{
+  const current=await Promise.all(keys.map(async key=>{let im=new Image();im.src='media/'+name+'_'+key+'.jpg';await im.decode();return im}))
+  if(token!==request)return
+  images=current
+  $('panels').innerHTML=keys.map((key,j)=>{
+   const label=key==='target'&&real?'重投影伪目标':views[key]
+   const mark=r?.scores[key]?'MAE '+fmt(r.scores[key].mae):''
+   return '<figure><canvas width="416" height="256" id="cv'+j+'" aria-label="'+label+'"></canvas><figcaption>'+label+'<small>'+mark+'</small></figcaption></figure>'
+  }).join('')
+  draw()
+  $('msg').textContent=fresh?'独立行程与 V1 配对数据无行程重叠。V1 使用先前同种子缓存。81 帧仅供观察，无高位真值。':real?'真实前视视频。指标只评估投影覆盖的 '+fmt(r.support*100,1)+'% 像素，无法判断遮挡区是否真实。':'仿真高位相机独立渲染。指标覆盖整幅画面，包括源视角投影不到的区域。'
+  $('viewer').dataset.ready='true'
+ }catch(err){if(token===request)$('msg').textContent='预览读取失败，请将 media 文件夹和本页放在同一目录。'}
+}
+$('scene').onchange=()=>update(true);sel.forEach(e=>e.onchange=()=>update(false));update(true)
+const box=(title,headline,sub,c='')=>'<div class="box '+c+'"><small>'+title+'</small><strong>'+headline+'</strong><p>'+sub+'</p></div>'
+const pct=x=>(x>0?'上升 ':'下降 ')+fmt(Math.abs(x),1)+'%'
+const simStats=data.stats.sim,sm=simStats.mean
+$('takeaway').textContent='在 V1 上只换首帧，仿真 MAE '+pct(simStats.pairs.v1_swap.relative)+'。保留 CLIP、只加中层融合，MAE '+pct(simStats.pairs.v1_fuse.relative)+'。完整 V12 对比中层错位时的改善幅度为 '+fmt(-simStats.pairs.shift_full.relative,2)+'%。中层权重是在首帧替换的条件下训练的，错位对照仍保留正确的 V1 几何入口。'
+$('caveat').textContent='仿真空洞 MAE 从 '+fmt(sm.v1.hole_mae)+' 变为 '+fmt(sm.full.hole_mae)+'，但相邻帧差分误差从 '+fmt(sm.v1.delta_mae)+' 变为 '+fmt(sm.full.delta_mae)+'。长片中近处皮卡的轮胎和车身边缘仍很模糊，需同时检查空间和时间细节。'
+const summaryCard=(domain,title)=>{
+ const {n,mean:m,pairs:p}=data.stats[domain]
+ return box(title,fmt(m.v1.mae)+' → '+fmt(m.full.mae),'V12 相对 V1 的 RGB MAE '+pct(p.v1_full.relative)+'。'+p.v1_full.wins+' / '+n+' 段误差降低。',domain==='sim'?'accent':'')
+}
+$('highlights').innerHTML=summaryCard('sim','仿真全图 · 独立相机真值')+summaryCard('road','实拍可投影区域 · 伪目标')+box('新增可训练参数',(data.vision.params+data.train.params).toLocaleString('en-US'),'先训练首帧预测，再冻结该分支训练三处空间注入。DiT 和 V1 几何适配器始终冻结。')
+const table=(head,body)=>'<table><thead><tr>'+head.map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table>'
+function scores(){
+ const d=$('domain').value,{n,mean:m,pairs:p}=data.stats[d],sim=d==='sim'
+ $('note').textContent=sim?'合成相机独立渲染，覆盖整图。空洞 MAE 仅统计深度投影未覆盖的位置。模板高度是固定下俯 10° 时与画面最相关的离散相机高度均值，目标为 +1.50 米。':'实拍只在可重投影范围内比较。深度和伪目标来自同一模型，分数可能偏向几何条件，无法替代真实高位相机。'
+ const fields=['mae','ssim','edge_f1','delta_mae','latent',...(sim?['hole_mae','height_fixed_pitch']:[])]
+ const head=['配置','首帧','V1 几何','中层','MAE ↓','SSIM ↑','边缘 F1 ↑','ΔMAE ↓','潜空间 MSE ↓',...(sim?['空洞 MAE ↓','模板 Δh (m)']:[])]
+ const rows=Object.keys(names).map(k=>{
+  const c=[names[k],['base','v1','fuse'].includes(k)?'CLIP':k==='mean'?'均值':'DP2-S',['base','image'].includes(k)?'—':'✓',['mean','shift','full','fuse'].includes(k)?'✓':'—']
+  for(const f of fields){
+   let v=m[k][f],values=Object.values(m).map(a=>a[f])
+   const best=f!=='height_fixed_pitch'&&v===(['ssim','edge_f1'].includes(f)?Math.max(...values):Math.min(...values))
+   const num=fmt(v,['ssim','edge_f1','latent'].includes(f)?4:2)
+   c.push(best?'<strong>'+num+'</strong>':num)
+  }
+  return '<tr class="'+(k==='full'?'hi':'')+'">'+c.map(v=>'<td>'+v+'</td>').join('')+'</tr>'
+ }).join('')
+ $('table').innerHTML=table(head,rows)
+ const effect=(key,title)=>{
+  const q=p[key]
+  return box(title,'MAE '+pct(q.relative),'误差降低 '+q.wins+' / '+n+' 段。画面变化 '+fmt(q.effect)+'。')
+ }
+ $('effects').innerHTML=effect('base_image','只换首帧 · 原版 → 首帧替换')+effect('swap_full','增加中层 · V1 换首帧 → V12')+effect('fuse_full','保留中层 · CLIP → DepthPro2-S')+effect('v1_fuse','保留 CLIP · V1 → 主干融合')+effect('mean_full','固定均值 → 当前首帧预测')+effect('shift_full','中层错位半幅 → 正确对齐')
+ $('cases').innerHTML=table(['片段','投影覆盖','V1 MAE','V12 MAE','V1 SSIM','V12 SSIM','V1 边缘 F1','V12 边缘 F1'],data.rows.filter(r=>r.domain===d).map(r=>'<tr><td><a href="#watch" data-pick="'+r.id+'">'+r.id+'</a></td><td>'+fmt(r.support*100,1)+'%</td>'+['mae','ssim','edge_f1'].map(k=>['v1','full'].map(t=>'<td>'+fmt(r.scores[t][k],k==='mae'?2:4)+'</td>').join('')).join('')+'</tr>').join(''))
+ $('cases').querySelectorAll('a').forEach(a=>a.onclick=()=>{$('scene').value=a.dataset.pick;update(true)})
+}
+$('domain').onchange=scores;scores()
+function trace(title,o,k,desc){
+ const bars=o.trace.map(a=>'<span class="'+(a.step===o.best.step?'best':'')+'" title="第 '+a.step+' 步 · '+fmt(a[k],5)+'" style="height:'+100*a[k]/o.trace[0][k]+'%"></span>').join('')
+ return '<div class="box"><h3>'+title+'</h3><p>'+desc+'</p><div class="trace">'+bars+'</div><small>从第 0 步至第 '+o.trace.at(-1).step+' 步，深色标记最佳验证点</small><strong>'+fmt(o.trace[0][k],4)+' → '+fmt(o.best[k],4)+'</strong>第 '+o.best.step+' 步入选 · '+o.params.toLocaleString('en-US')+' 个参数</div>'
+}
+$('traces').innerHTML=trace('A · 首帧条件蒸馏',data.vision,'mse','112 段训练，14 段验证。以训练集的逐位置均值为起点，预测归一化 CLIP 特征。下图是特征 MSE。')+trace('B · 四步生成误差反传',data.train,'mean','40 段仿真和 16 段实拍各使用一次。每 14 步在固定的 2 段仿真和 2 段实拍上比较潜空间 MSE。')
+$('runtime').textContent='独立行程 81 帧实测，DepthPro2-S 特征与投影用时 '+fmt(data.fresh.extraction_seconds)+' 秒，FlashRender 生成用时 '+fmt(data.fresh.render_seconds)+' 秒。两项计时均有其他 GPU 任务并行，未包含模型加载、视频读取和写盘。'
+</script></html>
